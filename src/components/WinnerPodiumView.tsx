@@ -17,6 +17,7 @@ import { StandingRow, Tournament } from '../types/tournament';
 import { downloadCsvExport, downloadPdfResults } from '../utils/exports';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
+import { SportIcon } from './SportIcon';
 
 interface WinnerPodiumViewProps {
   tournament: Tournament;
@@ -64,14 +65,17 @@ export const WinnerPodiumView: React.FC<WinnerPodiumViewProps> = ({
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#DCE2EC]">
         <div>
-          <p className="text-xs font-semibold text-[#164194] mb-1.5">
-            Final Results · {SPORT_PRESETS[tournament.sport].label} ·{' '}
-            {tournament.pairingMode === 'team'
-              ? 'Team '
-              : tournament.pairingMode === 'mixed'
-                ? 'Mixed '
-                : ''}
-            {tournament.format === 'americano' ? 'Americano' : 'Mexicano'}
+          <p className="text-xs font-semibold text-[#164194] mb-1.5 inline-flex items-center gap-1.5">
+            <SportIcon sport={tournament.sport} className="w-3.5 h-3.5" />
+            <span>
+              Final Results · {SPORT_PRESETS[tournament.sport].label} ·{' '}
+              {tournament.pairingMode === 'team'
+                ? 'Team '
+                : tournament.pairingMode === 'mixed'
+                  ? 'Mixed '
+                  : ''}
+              {tournament.format === 'americano' ? 'Americano' : 'Mexicano'}
+            </span>
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-bold text-[#0B1F3A] tracking-tight text-balance">
             {tournament.name}

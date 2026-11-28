@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
+  Clock,
   FileDown,
   Minus,
   Plus,
@@ -12,11 +13,12 @@ import {
   Tv,
   Users,
 } from 'lucide-react';
-import { SPORT_PRESETS } from '../data/sports';
+import { estimateTournamentDuration, SPORT_PRESETS } from '../data/sports';
 import { Match, StandingRow, Tournament } from '../types/tournament';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
 import { ModalTab } from './RosterShareModal';
+import { SportIcon } from './SportIcon';
 
 interface MatchesViewProps {
   tournament: Tournament;
@@ -83,6 +85,32 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
       : tournament.pairingMode === 'mixed'
         ? 'Mixed'
         : 'Individual';
+
+  const plannedRounds =
+    tournament.format === 'americano'
+      ? tournament.rounds.length
+      : Math.max(tournament.rounds.length, tournament.totalRounds);
+  const activeCourts = Math.max(
+    1,
+    Math.min(
+      tournament.courts,
+      Math.max(...tournament.rounds.map((r) => r.matches.length), 1)
+    )
+  );
+  const totalPlannedMatches =
+    tournament.format === 'americano'
+      ? totalScheduled
+      : Math.max(totalScheduled, plannedRounds * activeCourts);
+  const remainingMatches = Math.max(0, totalPlannedMatches - totalScored);
+  const durationEstimate = estimateTournamentDuration({
+    sport: tournament.sport,
+    pointsPerMatch: tournament.pointsPerMatch,
+    scoringMode: tournament.scoringMode,
+    rounds: plannedRounds,
+    courts: activeCourts,
+    totalMatches: totalPlannedMatches,
+    remainingMatches,
+  });
 
   const handleScoreChange = (match: Match, side: 'A' | 'B', rawValue: string) => {
     if (rawValue === '') {
@@ -191,7 +219,8 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#DCE2EC] mb-5">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#475569] mb-1">
-            <span className="text-[#164194] font-semibold uppercase tracking-wider">
+            <span className="text-[#164194] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5">
+              <SportIcon sport={tournament.sport} className="w-3.5 h-3.5" />
               {SPORT_PRESETS[tournament.sport].label}
             </span>
             <span aria-hidden="true">·</span>
@@ -210,6 +239,14 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">
               {totalScored}/{totalScheduled} scored
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums inline-flex items-center gap-1 text-[#0B1F3A] font-semibold">
+              <Clock className="w-3.5 h-3.5 text-[#164194]" />
+              {durationEstimate.totalLabel} total
+              {totalScored > 0 && remainingMatches > 0
+                ? ` · ${durationEstimate.remainingLabel} left`
+                : ''}
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-[#0B1F3A]">
@@ -689,6 +726,22 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+
+          <div className="px-5 py-3.5 border-t border-[#E9EEF5] bg-[#F4F6F9] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#475569] inline-flex items-center gap-1.5 font-medium">
+              <Clock className="w-3.5 h-3.5 text-[#164194]" />
+              Est. Duration ({plannedRounds}R · {tournament.courts}C · {tournament.pointsPerMatch}p)
+            </span>
+            <span className="font-mono font-bold text-[#0B1F3A] tabular-nums">
+              {durationEstimate.totalLabel}
+              {totalScored > 0 && (
+                <span className="text-[#164194] font-semibold">
+                  {' '}
+                  · {remainingMatches === 0 ? 'Complete' : `${durationEstimate.remainingLabel} left`}
+                </span>
+              )}
+            </span>
           </div>
         </aside>
       </div>

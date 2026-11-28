@@ -1,6 +1,8 @@
 {
-  "name": "RallyRound",
+  "name": "Court Grid",
   "description": "Organize Americano and Mexicano tournaments for padel, pickleball, tennis, and badminton with automatic round scheduling, live standings, and winner podium.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

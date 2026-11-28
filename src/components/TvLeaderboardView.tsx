@@ -5,6 +5,7 @@ import { StandingRow, Tournament } from '../types/tournament';
 import { buildShareUrl } from '../services/api';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
+import { SportIcon } from './SportIcon';
 
 interface TvLeaderboardViewProps {
   tournament: Tournament;
@@ -133,7 +134,10 @@ export const TvLeaderboardView: React.FC<TvLeaderboardViewProps> = ({
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-white/75">
-              <span>{SPORT_PRESETS[tournament.sport].label}</span>
+              <span className="inline-flex items-center gap-1.5 text-[#F5B700] font-semibold">
+                <SportIcon sport={tournament.sport} className="w-3.5 h-3.5" />
+                {SPORT_PRESETS[tournament.sport].label}
+              </span>
               <span aria-hidden="true">·</span>
               <span>
                 {modeLabel} {tournament.format === 'americano' ? 'Americano' : 'Mexicano'}

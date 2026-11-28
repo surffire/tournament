@@ -5,6 +5,7 @@ import { formatTournamentSummaryText } from '../engine/standings';
 import { StandingRow, Tournament } from '../types/tournament';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
+import { SportIcon } from './SportIcon';
 
 interface StandingsViewProps {
   tournament: Tournament;
@@ -87,9 +88,12 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold text-[#164194] mb-1">
-            {SPORT_PRESETS[tournament.sport].label} ·{' '}
-            {tournament.format === 'americano' ? 'Americano' : 'Mexicano'}
+          <p className="text-xs font-semibold text-[#164194] mb-1 inline-flex items-center gap-1.5">
+            <SportIcon sport={tournament.sport} className="w-3.5 h-3.5" />
+            <span>
+              {SPORT_PRESETS[tournament.sport].label} ·{' '}
+              {tournament.format === 'americano' ? 'Americano' : 'Mexicano'}
+            </span>
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#0B1F3A] tracking-tight">
             Tournament Standings

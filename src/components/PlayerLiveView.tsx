@@ -3,6 +3,7 @@ import { SPORT_PRESETS } from '../data/sports';
 import { StandingRow, Tournament } from '../types/tournament';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
+import { SportIcon } from './SportIcon';
 
 interface PlayerLiveViewProps {
   tournament: Tournament;
@@ -92,8 +93,11 @@ export const PlayerLiveView: React.FC<PlayerLiveViewProps> = ({
           <span className="font-display text-xl font-extrabold tracking-wide uppercase text-[#0B1F3A] whitespace-nowrap">
             Court Grid
           </span>
-          <span className="text-xs text-[#475569] truncate">
-            {tournament.name} · {SPORT_PRESETS[tournament.sport].label}
+          <span className="text-xs text-[#475569] truncate inline-flex items-center gap-1.5">
+            <SportIcon sport={tournament.sport} className="w-3.5 h-3.5 text-[#164194] shrink-0" />
+            <span className="truncate">
+              {tournament.name} · {SPORT_PRESETS[tournament.sport].label}
+            </span>
           </span>
           {onBackToOrganizer && (
             <button

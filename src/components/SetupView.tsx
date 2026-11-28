@@ -8,9 +8,12 @@ import {
   Trash2,
   Trophy,
   UserPlus,
-  Users,
 } from 'lucide-react';
-import { SAMPLE_ROSTERS, SPORT_PRESETS } from '../data/sports';
+import {
+  estimateTournamentDuration,
+  SAMPLE_ROSTERS,
+  SPORT_PRESETS,
+} from '../data/sports';
 import {
   analyzeScheduleCoverage,
   generateInitialRounds,
@@ -28,6 +31,7 @@ import {
   TournamentFormat,
 } from '../types/tournament';
 import { Alert } from './Alert';
+import { SportIcon } from './SportIcon';
 
 interface SetupViewProps {
   existingTournaments: Tournament[];
@@ -64,13 +68,7 @@ export const SetupView: React.FC<SetupViewProps> = ({
   const [scoringMode, setScoringMode] = useState<ScoringMode>('fixed_total');
   const [customRounds, setCustomRounds] = useState<number | null>(null);
 
-  const [players, setPlayers] = useState<Player[]>(() =>
-    SAMPLE_ROSTERS[8].map((name, i) => ({
-      id: `p-${i + 1}-${name.toLowerCase()}`,
-      name,
-      gender: i % 2 === 0 ? 'M' : 'F',
-    }))
-  );
+  const [players, setPlayers] = useState<Player[]>([]);
   const [newPlayerName, setNewPlayerName] = useState<string>('');
   const [newPlayerPartner, setNewPlayerPartner] = useState<string>('');
   const [newPlayerGender, setNewPlayerGender] = useState<GenderGroup>('M');
@@ -122,12 +120,26 @@ export const SetupView: React.FC<SetupViewProps> = ({
     (format === 'americano' ? recommendedRounds : Math.max(5, recommendedRounds));
 
   const realMaxCourts = useMemo(() => {
-    if (pairingMode === 'team') return Math.max(1, Math.floor(derivedTeams.length / 2));
+    if (pairingMode === 'team') return Math.floor(derivedTeams.length / 2);
     if (pairingMode === 'mixed') {
-      return Math.max(1, Math.min(Math.floor(menCount / 2), Math.floor(womenCount / 2)));
+      return Math.min(Math.floor(menCount / 2), Math.floor(womenCount / 2));
     }
-    return Math.max(1, Math.floor(players.length / 4));
+    return Math.floor(players.length / 4);
   }, [pairingMode, derivedTeams.length, menCount, womenCount, players.length]);
+
+  const filledCourts = Math.min(courts, realMaxCourts);
+  const durationEstimate = useMemo(
+    () =>
+      estimateTournamentDuration({
+        sport,
+        pointsPerMatch: Math.max(4, pointsPerMatch),
+        scoringMode,
+        rounds: targetRounds,
+        courts: Math.max(1, filledCourts || courts),
+        totalMatches: targetRounds * Math.max(1, filledCourts || courts),
+      }),
+    [sport, pointsPerMatch, scoringMode, targetRounds, filledCourts, courts]
+  );
 
   const canGenerate =
     pairingMode === 'team'
@@ -282,7 +294,9 @@ export const SetupView: React.FC<SetupViewProps> = ({
         gender: i % 2 === 0 ? 'M' : 'F',
       }))
     );
-    setCourts(Math.max(1, Math.floor(count / 4)));
+    if (count === 12 && courts < 3) {
+      setCourts(3);
+    }
     setCustomRounds(null);
     setErrorMsg(null);
   };
@@ -352,7 +366,7 @@ export const SetupView: React.FC<SetupViewProps> = ({
       sport,
       format,
       pairingMode,
-      courts: effectiveCourts,
+      courts,
       pointsPerMatch,
       scoringMode,
       totalRounds: targetRounds,
@@ -363,8 +377,8 @@ export const SetupView: React.FC<SetupViewProps> = ({
 
   const restingPerRound =
     pairingMode === 'team'
-      ? Math.max(0, derivedTeams.length - effectiveCourts * 2) * 2
-      : Math.max(0, players.length - effectiveCourts * 4);
+      ? Math.max(0, derivedTeams.length - filledCourts * 2) * 2
+      : Math.max(0, players.length - filledCourts * 4);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
@@ -417,13 +431,17 @@ export const SetupView: React.FC<SetupViewProps> = ({
                       key={key}
                       type="button"
                       onClick={() => handleSelectSport(key)}
-                      className={`min-h-[40px] px-3 py-2 text-sm font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                      className={`min-h-[42px] px-3 py-2 text-sm font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-2 ${
                         active
                           ? 'bg-[#0B1F3A] text-white shadow-xs'
                           : 'text-[#475569] hover:text-[#0B1F3A]'
                       }`}
                     >
-                      {SPORT_PRESETS[key].label}
+                      <SportIcon
+                        sport={key}
+                        className={`w-4 h-4 shrink-0 ${active ? 'text-[#F5B700]' : 'text-[#164194]'}`}
+                      />
+                      <span>{SPORT_PRESETS[key].label}</span>
                     </button>
                   );
                 })}
@@ -458,7 +476,7 @@ export const SetupView: React.FC<SetupViewProps> = ({
                     )}
                   </div>
                   <p className="mt-1 text-xs text-[#475569] leading-relaxed">
-                    Full rotation upfront so everyone partners or matches up evenly.
+                    Rotate partners each round
                   </p>
                 </button>
 
@@ -483,7 +501,7 @@ export const SetupView: React.FC<SetupViewProps> = ({
                     )}
                   </div>
                   <p className="mt-1 text-xs text-[#475569] leading-relaxed">
-                    Dynamic seeding after every round based on live standings.
+                    Skill-based matching
                   </p>
                 </button>
               </div>
@@ -534,7 +552,10 @@ export const SetupView: React.FC<SetupViewProps> = ({
           <section className="bg-white border border-[#DCE2EC] rounded-xl p-6 space-y-6 shadow-2xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-semibold text-[#0B1F3A] mb-2">
+                <label
+                  htmlFor="courts-input"
+                  className="block text-sm font-semibold text-[#0B1F3A] mb-2"
+                >
                   Available Courts
                 </label>
                 <div className="flex items-center gap-2">
@@ -550,16 +571,34 @@ export const SetupView: React.FC<SetupViewProps> = ({
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <div className="flex-1 h-11 rounded-lg border border-[#DCE2EC] bg-[#F4F6F9] flex items-center justify-center font-mono text-base font-bold text-[#0B1F3A] tabular-nums">
-                    {effectiveCourts} {effectiveCourts === 1 ? 'Court' : 'Courts'}
+                  <div className="flex-1 h-11 rounded-lg border border-[#DCE2EC] bg-[#F4F6F9] flex items-center justify-center gap-1.5 px-2">
+                    <input
+                      id="courts-input"
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={courts}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!Number.isNaN(val)) {
+                          setCourts(Math.max(1, Math.min(50, val)));
+                          setCustomRounds(null);
+                        }
+                      }}
+                      aria-label="Number of available courts"
+                      className="w-12 bg-transparent text-center font-mono text-base font-bold text-[#0B1F3A] tabular-nums focus:outline-none"
+                    />
+                    <span className="font-mono text-sm font-semibold text-[#475569]">
+                      {courts === 1 ? 'Court' : 'Courts'}
+                    </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      setCourts((c) => Math.min(realMaxCourts, c + 1));
+                      setCourts((c) => Math.min(50, c + 1));
                       setCustomRounds(null);
                     }}
-                    disabled={effectiveCourts >= realMaxCourts}
+                    disabled={courts >= 50}
                     aria-label="Increase courts"
                     className="w-11 h-11 rounded-lg border border-[#CBD5E1] bg-white flex items-center justify-center text-[#0F172A] hover:bg-[#E9EEF5] disabled:opacity-40 cursor-pointer transition-colors"
                   >
@@ -567,12 +606,25 @@ export const SetupView: React.FC<SetupViewProps> = ({
                   </button>
                 </div>
                 <p className="mt-1.5 text-xs text-[#475569]">
-                  Max {realMaxCourts} {realMaxCourts === 1 ? 'court' : 'courts'} active
+                  {players.length === 0
+                    ? `Add ${pairingMode === 'team' ? 'teams' : 'players'} below (4 players per court)`
+                    : `${realMaxCourts} ${realMaxCourts === 1 ? 'court' : 'courts'} fillable with current roster`}
                 </p>
-                {effectiveCourts < courts && (
+                {players.length > 0 && filledCourts < courts && (
                   <Alert variant="info" compact className="mt-2">
-                    Adjusted to {effectiveCourts}{' '}
-                    {effectiveCourts === 1 ? 'court' : 'courts'} to match active roster size.
+                    {courts} courts selected — add{' '}
+                    {pairingMode === 'team'
+                      ? `${Math.max(0, courts * 2 - derivedTeams.length)} more ${
+                          courts * 2 - derivedTeams.length === 1 ? 'team' : 'teams'
+                        }`
+                      : pairingMode === 'mixed'
+                        ? `${Math.max(0, courts * 2 - menCount)}M & ${Math.max(
+                            0,
+                            courts * 2 - womenCount
+                          )}F more`
+                        : `${Math.max(0, courts * 4 - players.length)} more players`}{' '}
+                    to fill all {courts} courts ({filledCourts}{' '}
+                    {filledCourts === 1 ? 'court' : 'courts'} active right now).
                   </Alert>
                 )}
               </div>
@@ -751,6 +803,19 @@ export const SetupView: React.FC<SetupViewProps> = ({
                   {cnt} players
                 </button>
               ))}
+              {players.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlayers([]);
+                    setCustomRounds(null);
+                    setErrorMsg(null);
+                  }}
+                  className="ml-auto px-2.5 py-1 rounded-md text-[#64748B] hover:text-[#DC3545] hover:bg-[#DC3545]/10 font-medium cursor-pointer transition-colors"
+                >
+                  Clear all
+                </button>
+              )}
             </div>
 
             {bulkMode && pairingMode !== 'team' ? (
@@ -979,44 +1044,55 @@ export const SetupView: React.FC<SetupViewProps> = ({
                   {format === 'americano' ? 'Americano' : 'Mexicano'}
                 </h2>
               </div>
-              <Users className="w-5 h-5 text-[#164194] shrink-0 mt-1" />
+              <SportIcon sport={sport} className="w-5 h-5 text-[#164194] shrink-0 mt-1" />
             </div>
 
             <div className="rounded-lg bg-[#0B1F3A] p-4 text-white">
               <div className="flex items-center justify-between text-xs text-white/80 mb-3">
                 <span>
-                  {effectiveCourts} Active {effectiveCourts === 1 ? 'Court' : 'Courts'}
+                  {filledCourts < courts
+                    ? `${filledCourts} of ${courts} Courts Filled`
+                    : `${courts} Active ${courts === 1 ? 'Court' : 'Courts'}`}
                 </span>
                 <span className="font-mono tabular-nums">
-                  {effectiveCourts * 4} playing · {restingPerRound} resting/round
+                  {filledCourts * 4} playing · {restingPerRound} resting/round
                 </span>
               </div>
               <div
                 className={`grid gap-2.5 ${
-                  effectiveCourts === 1
+                  courts === 1
                     ? 'grid-cols-1'
-                    : effectiveCourts === 2
+                    : courts === 2
                       ? 'grid-cols-2'
-                      : 'grid-cols-3'
+                      : courts >= 10
+                        ? 'grid-cols-3 sm:grid-cols-4'
+                        : 'grid-cols-3'
                 }`}
               >
-                {Array.from({ length: Math.min(effectiveCourts, 6) }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="border border-white/25 rounded-md p-2.5 bg-[#164194]/45"
-                  >
-                    <div className="text-[11px] font-mono text-white/80 mb-2">
-                      Court {idx + 1}
+                {Array.from({ length: courts }).map((_, idx) => {
+                  const isFilled = idx < filledCourts;
+                  return (
+                    <div
+                      key={idx}
+                      className={`rounded-md p-2.5 ${
+                        isFilled
+                          ? 'border border-white/25 bg-[#164194]/45'
+                          : 'border border-dashed border-white/25 bg-white/5 opacity-75'
+                      }`}
+                    >
+                      <div className="text-[11px] font-mono text-white/80 mb-2">
+                        Court {idx + 1}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
+                        <span className="text-white">{isFilled ? '2v2' : 'Open'}</span>
+                        <div className="flex-1 border-t border-dashed border-white/35" />
+                        <span className="font-mono text-[#F5B700] font-bold tabular-nums">
+                          {pointsPerMatch}p
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
-                      <span className="text-white">2v2</span>
-                      <div className="flex-1 border-t border-dashed border-white/35" />
-                      <span className="font-mono text-[#F5B700] font-bold tabular-nums">
-                        {pointsPerMatch}p
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -1024,13 +1100,13 @@ export const SetupView: React.FC<SetupViewProps> = ({
               <div className="py-2.5 flex items-center justify-between">
                 <dt className="text-[#475569]">Rounds</dt>
                 <dd className="font-mono font-semibold text-[#0B1F3A] tabular-nums">
-                  {targetRounds}
+                  {canGenerate ? targetRounds : '—'}
                 </dd>
               </div>
               <div className="py-2.5 flex items-center justify-between">
                 <dt className="text-[#475569]">Total Matches</dt>
                 <dd className="font-mono font-semibold text-[#0B1F3A] tabular-nums">
-                  {targetRounds * effectiveCourts}
+                  {canGenerate ? targetRounds * filledCourts : '—'}
                 </dd>
               </div>
               <div className="py-2.5 flex items-center justify-between">
@@ -1038,14 +1114,16 @@ export const SetupView: React.FC<SetupViewProps> = ({
                   {pairingMode === 'team' ? 'Matches / Team' : 'Matches / Player'}
                 </dt>
                 <dd className="font-mono font-semibold text-[#0B1F3A] tabular-nums">
-                  {previewCoverage
-                    ? previewCoverage.minMatchesPerPlayer === previewCoverage.maxMatchesPerPlayer
-                      ? `${previewCoverage.minMatchesPerPlayer}`
-                      : `${previewCoverage.minMatchesPerPlayer}–${previewCoverage.maxMatchesPerPlayer}`
-                    : `${Math.floor(
-                        (targetRounds * effectiveCourts * (pairingMode === 'team' ? 2 : 4)) /
-                          Math.max(1, pairingMode === 'team' ? derivedTeams.length : players.length)
-                      )}`}
+                  {!canGenerate
+                    ? '—'
+                    : previewCoverage
+                      ? previewCoverage.minMatchesPerPlayer === previewCoverage.maxMatchesPerPlayer
+                        ? `${previewCoverage.minMatchesPerPlayer}`
+                        : `${previewCoverage.minMatchesPerPlayer}–${previewCoverage.maxMatchesPerPlayer}`
+                      : `${Math.floor(
+                          (targetRounds * filledCourts * (pairingMode === 'team' ? 2 : 4)) /
+                            Math.max(1, pairingMode === 'team' ? derivedTeams.length : players.length)
+                        )}`}
                 </dd>
               </div>
               {format === 'americano' && previewCoverage && (
@@ -1063,6 +1141,26 @@ export const SetupView: React.FC<SetupViewProps> = ({
                   </dd>
                 </div>
               )}
+              <div className="py-2.5 flex items-center justify-between">
+                <dt className="text-[#475569]">Est. Game Duration</dt>
+                <dd className="font-mono font-semibold text-[#0B1F3A] tabular-nums">
+                  {durationEstimate.perGameRangeLabel}
+                </dd>
+              </div>
+              <div className="py-2.5 flex items-center justify-between">
+                <dt className="text-[#475569]">
+                  <span>Est. Total Tournament</span>
+                  {canGenerate && (
+                    <span className="block text-[11px] text-[#64748B]">
+                      {targetRounds} rounds · {filledCourts}{' '}
+                      {filledCourts === 1 ? 'court' : 'courts'} · {pointsPerMatch} pts
+                    </span>
+                  )}
+                </dt>
+                <dd className="font-mono font-semibold text-[#164194] tabular-nums">
+                  {canGenerate ? durationEstimate.totalLabel : '—'}
+                </dd>
+              </div>
             </dl>
 
             <button
@@ -1101,16 +1199,19 @@ export const SetupView: React.FC<SetupViewProps> = ({
                             <Trophy className="w-3.5 h-3.5 text-[#164194] shrink-0" />
                           )}
                         </div>
-                        <p className="text-xs text-[#475569] mt-0.5 truncate">
-                          {SPORT_PRESETS[t.sport].label} ·{' '}
-                          {t.pairingMode === 'team'
-                            ? 'Team '
-                            : t.pairingMode === 'mixed'
-                              ? 'Mixed '
-                              : ''}
-                          {t.format === 'americano' ? 'Americano' : 'Mexicano'} ·{' '}
-                          {t.players.length} players
-                          {isCurrent ? ' · Active' : ''}
+                        <p className="text-xs text-[#475569] mt-0.5 truncate inline-flex items-center gap-1.5">
+                          <SportIcon sport={t.sport} className="w-3.5 h-3.5 text-[#164194] shrink-0" />
+                          <span>
+                            {SPORT_PRESETS[t.sport].label} ·{' '}
+                            {t.pairingMode === 'team'
+                              ? 'Team '
+                              : t.pairingMode === 'mixed'
+                                ? 'Mixed '
+                                : ''}
+                            {t.format === 'americano' ? 'Americano' : 'Mexicano'} ·{' '}
+                            {t.players.length} players
+                            {isCurrent ? ' · Active' : ''}
+                          </span>
                         </p>
                       </button>
                       <button
