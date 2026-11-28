@@ -1,0 +1,697 @@
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  FileDown,
+  Minus,
+  Plus,
+  RotateCcw,
+  Share2,
+  Sparkles,
+  Trophy,
+  Tv,
+  Users,
+} from 'lucide-react';
+import { SPORT_PRESETS } from '../data/sports';
+import { Match, StandingRow, Tournament } from '../types/tournament';
+import { Alert } from './Alert';
+import { GenderTag } from './GenderTag';
+import { ModalTab } from './RosterShareModal';
+
+interface MatchesViewProps {
+  tournament: Tournament;
+  standings: StandingRow[];
+  activeRoundIndex: number;
+  onSelectRound: (index: number) => void;
+  onUpdateScore: (
+    roundNumber: number,
+    matchId: string,
+    scoreA: number | null,
+    scoreB: number | null
+  ) => void;
+  onGenerateNextMexicanoRound: () => void;
+  onAddAmericanoExtraRound: () => void;
+  onCrownWinner: () => void;
+  onOpenFullStandings: () => void;
+  onOpenModal: (tab: ModalTab) => void;
+  onOpenTvMode: () => void;
+  onDownloadScoreSheets: () => void;
+}
+
+export const MatchesView: React.FC<MatchesViewProps> = ({
+  tournament,
+  standings,
+  activeRoundIndex,
+  onSelectRound,
+  onUpdateScore,
+  onGenerateNextMexicanoRound,
+  onAddAmericanoExtraRound,
+  onCrownWinner,
+  onOpenFullStandings,
+  onOpenModal,
+  onOpenTvMode,
+  onDownloadScoreSheets,
+}) => {
+  const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
+
+  const playerObjMap = new Map(tournament.players.map((p) => [p.id, p]));
+  const teamMap = new Map((tournament.teams ?? []).map((t) => [t.id, t.name]));
+  const currentRound = tournament.rounds[activeRoundIndex] ?? tournament.rounds[0];
+
+  if (!currentRound) {
+    return null;
+  }
+
+  const totalScheduled = tournament.rounds.reduce((sum, r) => sum + r.matches.length, 0);
+  const totalScored = tournament.rounds.reduce(
+    (sum, r) => sum + r.matches.filter((m) => m.scoreA !== null && m.scoreB !== null).length,
+    0
+  );
+
+  const isCurrentRoundComplete = currentRound.matches.every(
+    (m) => m.scoreA !== null && m.scoreB !== null
+  );
+  const isLastGeneratedRound = activeRoundIndex === tournament.rounds.length - 1;
+  const allRoundsComplete =
+    totalScored === totalScheduled &&
+    (tournament.format === 'americano' ||
+      tournament.rounds.length >= tournament.totalRounds);
+
+  const modeLabel =
+    tournament.pairingMode === 'team'
+      ? 'Team'
+      : tournament.pairingMode === 'mixed'
+        ? 'Mixed'
+        : 'Individual';
+
+  const handleScoreChange = (match: Match, side: 'A' | 'B', rawValue: string) => {
+    if (rawValue === '') {
+      if (tournament.scoringMode === 'fixed_total') {
+        onUpdateScore(currentRound.roundNumber, match.id, null, null);
+      } else {
+        onUpdateScore(
+          currentRound.roundNumber,
+          match.id,
+          side === 'A' ? null : match.scoreA,
+          side === 'B' ? null : match.scoreB
+        );
+      }
+      return;
+    }
+
+    const parsed = parseInt(rawValue, 10);
+    if (Number.isNaN(parsed)) return;
+
+    if (tournament.scoringMode === 'fixed_total') {
+      const clamped = Math.max(0, Math.min(tournament.pointsPerMatch, parsed));
+      const other = tournament.pointsPerMatch - clamped;
+      if (side === 'A') {
+        onUpdateScore(currentRound.roundNumber, match.id, clamped, other);
+      } else {
+        onUpdateScore(currentRound.roundNumber, match.id, other, clamped);
+      }
+    } else {
+      const clamped = Math.max(0, Math.min(200, parsed));
+      if (side === 'A') {
+        onUpdateScore(currentRound.roundNumber, match.id, clamped, match.scoreB ?? 0);
+      } else {
+        onUpdateScore(currentRound.roundNumber, match.id, match.scoreA ?? 0, clamped);
+      }
+    }
+  };
+
+  const handleStepScore = (match: Match, side: 'A' | 'B', delta: number) => {
+    const mid = Math.ceil(tournament.pointsPerMatch / 2);
+    if (tournament.scoringMode === 'fixed_total') {
+      const currentVal =
+        side === 'A' ? (match.scoreA ?? mid - delta) : (match.scoreB ?? mid - delta);
+      const nextVal = Math.max(0, Math.min(tournament.pointsPerMatch, currentVal + delta));
+      const otherVal = tournament.pointsPerMatch - nextVal;
+      if (side === 'A') {
+        onUpdateScore(currentRound.roundNumber, match.id, nextVal, otherVal);
+      } else {
+        onUpdateScore(currentRound.roundNumber, match.id, otherVal, nextVal);
+      }
+    } else {
+      const currA = match.scoreA ?? 0;
+      const currB = match.scoreB ?? 0;
+      if (side === 'A') {
+        onUpdateScore(
+          currentRound.roundNumber,
+          match.id,
+          Math.max(0, currA + delta),
+          match.scoreB ?? 0
+        );
+      } else {
+        onUpdateScore(
+          currentRound.roundNumber,
+          match.id,
+          match.scoreA ?? 0,
+          Math.max(0, currB + delta)
+        );
+      }
+    }
+  };
+
+  const quickPresets =
+    tournament.scoringMode === 'fixed_total'
+      ? [
+          tournament.pointsPerMatch,
+          Math.round(tournament.pointsPerMatch * 0.75),
+          Math.round(tournament.pointsPerMatch * 0.625),
+          Math.floor(tournament.pointsPerMatch / 2),
+        ].filter((v, idx, arr) => arr.indexOf(v) === idx)
+      : [];
+
+  const renderPlayerName = (pid: string) => {
+    const p = playerObjMap.get(pid);
+    if (!p) return <span>Player</span>;
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <GenderTag gender={p.gender} size="sm" />
+        <span className="text-[#0F172A]">{p.name}</span>
+      </span>
+    );
+  };
+
+  const getTeamLabel = (ids: [string, string], teamId?: string) => {
+    if (teamId && teamMap.has(teamId)) return <span className="text-[#0F172A]">{teamMap.get(teamId)}</span>;
+    return (
+      <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+        {renderPlayerName(ids[0])}
+        <span className="text-[#64748B] font-normal">&amp;</span>
+        {renderPlayerName(ids[1])}
+      </span>
+    );
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+      {/* Tournament Subheader */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#DCE2EC] mb-5">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#475569] mb-1">
+            <span className="text-[#164194] font-semibold uppercase tracking-wider">
+              {SPORT_PRESETS[tournament.sport].label}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {modeLabel} {tournament.format === 'americano' ? 'Americano' : 'Mexicano'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              {tournament.courts} {tournament.courts === 1 ? 'Court' : 'Courts'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              {tournament.pointsPerMatch} pts{' '}
+              {tournament.scoringMode === 'fixed_total' ? 'total' : 'target'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              {totalScored}/{totalScheduled} scored
+            </span>
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-[#0B1F3A]">
+            {tournament.name}
+          </h1>
+        </div>
+
+        {/* Workspace Action Toolbar */}
+        <div className="flex flex-wrap items-center gap-2 no-print">
+          <button
+            type="button"
+            onClick={() => onOpenModal('share')}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+          >
+            <Share2 className="w-3.5 h-3.5 text-[#164194]" />
+            Live Player Links
+          </button>
+          <button
+            type="button"
+            onClick={onOpenTvMode}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+          >
+            <Tv className="w-3.5 h-3.5 text-[#164194]" />
+            TV Mode
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenModal('roster')}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+          >
+            <Users className="w-3.5 h-3.5 text-[#164194]" />
+            Late Join / Drop
+          </button>
+          <button
+            type="button"
+            onClick={onDownloadScoreSheets}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+          >
+            <FileDown className="w-3.5 h-3.5 text-[#164194]" />
+            PDF Sheets
+          </button>
+          {allRoundsComplete && (
+            <button
+              type="button"
+              onClick={onCrownWinner}
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#0B1F3A] hover:bg-[#164194] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <Trophy className="w-3.5 h-3.5 text-[#F5B700]" />
+              Crown Winner
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Round Selector Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6">
+        {tournament.rounds.map((round, idx) => {
+          const isActive = idx === activeRoundIndex;
+          const isComplete = round.matches.every(
+            (m) => m.scoreA !== null && m.scoreB !== null
+          );
+          return (
+            <button
+              key={round.roundNumber}
+              type="button"
+              onClick={() => onSelectRound(idx)}
+              className={`min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+                isActive
+                  ? 'bg-[#0B1F3A] text-white border-[#0B1F3A]'
+                  : isComplete
+                    ? 'bg-white text-[#164194] border-[#164194]/40 hover:border-[#164194]'
+                    : 'bg-white text-[#475569] border-[#DCE2EC] hover:border-[#94A3B8] hover:text-[#0F172A]'
+              }`}
+            >
+              <span>Round {round.roundNumber}</span>
+              {isComplete && (
+                <CheckCircle2
+                  className={`w-4 h-4 ${isActive ? 'text-[#F5B700]' : 'text-[#164194]'}`}
+                />
+              )}
+            </button>
+          );
+        })}
+
+        {tournament.format === 'americano' && (
+          <button
+            type="button"
+            onClick={onAddAmericanoExtraRound}
+            className="min-h-[42px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border border-dashed border-[#94A3B8] text-[#475569] hover:text-[#164194] hover:border-[#164194] bg-white/60 cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Round
+          </button>
+        )}
+      </div>
+
+      {/* Main 2-Column Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-7 space-y-5">
+          {allRoundsComplete && (
+            <Alert variant="success" title="Tournament matches complete!">
+              All rounds are scored. Click Crown Winner to finalize standings and view the podium.
+            </Alert>
+          )}
+
+          {currentRound.restingPlayerIds.length > 0 && (
+            <Alert variant="info">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  Sitting out Round {currentRound.roundNumber}:
+                </span>
+                <span className="font-semibold flex flex-wrap items-center gap-3">
+                  {currentRound.restingPlayerIds.map((id) => (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1.5 bg-white/85 text-[#212529] px-2 py-0.5 rounded-md"
+                    >
+                      <GenderTag gender={playerObjMap.get(id)?.gender} size="sm" />
+                      <span>{playerObjMap.get(id)?.name ?? 'Player'}</span>
+                    </span>
+                  ))}
+                </span>
+              </div>
+            </Alert>
+          )}
+
+          <div className="space-y-4">
+            {currentRound.matches.map((match) => {
+              const isScored = match.scoreA !== null && match.scoreB !== null;
+              const aWon = isScored && (match.scoreA ?? 0) > (match.scoreB ?? 0);
+              const bWon = isScored && (match.scoreB ?? 0) > (match.scoreA ?? 0);
+              const isFocused = editingMatchId === match.id;
+
+              return (
+                <div
+                  key={match.id}
+                  onClick={() => setEditingMatchId(match.id)}
+                  className={`bg-white rounded-xl border transition-colors shadow-2xs ${
+                    isScored
+                      ? 'border-[#164194]/45'
+                      : isFocused
+                        ? 'border-[#164194]'
+                        : 'border-[#DCE2EC]'
+                  }`}
+                >
+                  <div className="px-5 py-3 border-b border-[#E9EEF5] flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="font-display font-extrabold uppercase tracking-wide text-sm text-[#0B1F3A]">
+                        Court {match.courtNumber}
+                      </span>
+                      <span className="text-xs text-[#64748B]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span
+                        className={`text-xs font-semibold ${
+                          isScored ? 'text-[#164194]' : 'text-[#64748B]'
+                        }`}
+                      >
+                        {isScored ? 'Score recorded' : 'Waiting for result'}
+                      </span>
+                    </div>
+                    {isScored && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUpdateScore(currentRound.roundNumber, match.id, null, null);
+                        }}
+                        aria-label={`Clear Court ${match.courtNumber} score`}
+                        className="text-xs font-medium text-[#475569] hover:text-[#0B1F3A] inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-[#E9EEF5] cursor-pointer transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reset
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    {/* Team A */}
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-[#64748B] mb-0.5">
+                          Team A {aWon ? <span className="text-[#164194] font-semibold">· Winner</span> : ''}
+                        </div>
+                        <div className="text-base sm:text-lg font-semibold">
+                          {getTeamLabel(match.teamA, match.teamAId)}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStepScore(match, 'A', -1);
+                          }}
+                          aria-label={`Decrease Team A score on Court ${match.courtNumber}`}
+                          className="w-11 h-11 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] active:scale-95 flex items-center justify-center text-[#0F172A] cursor-pointer transition-all"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={
+                            tournament.scoringMode === 'fixed_total'
+                              ? tournament.pointsPerMatch
+                              : 200
+                          }
+                          value={match.scoreA ?? ''}
+                          placeholder="—"
+                          onChange={(e) => handleScoreChange(match, 'A', e.target.value)}
+                          aria-label={`Team A score on Court ${match.courtNumber}`}
+                          className={`w-16 h-11 rounded-lg border text-center font-mono text-xl font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#164194] ${
+                            aWon
+                              ? 'border-[#0B1F3A] bg-[#0B1F3A] text-white'
+                              : 'border-[#CBD5E1] bg-[#F4F6F9] text-[#0F172A]'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStepScore(match, 'A', 1);
+                          }}
+                          aria-label={`Increase Team A score on Court ${match.courtNumber}`}
+                          className="w-11 h-11 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] active:scale-95 flex items-center justify-center text-[#0F172A] cursor-pointer transition-all"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-[#E9EEF5]" />
+
+                    {/* Team B */}
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-[#64748B] mb-0.5">
+                          Team B {bWon ? <span className="text-[#164194] font-semibold">· Winner</span> : ''}
+                        </div>
+                        <div className="text-base sm:text-lg font-semibold">
+                          {getTeamLabel(match.teamB, match.teamBId)}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStepScore(match, 'B', -1);
+                          }}
+                          aria-label={`Decrease Team B score on Court ${match.courtNumber}`}
+                          className="w-11 h-11 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] active:scale-95 flex items-center justify-center text-[#0F172A] cursor-pointer transition-all"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={
+                            tournament.scoringMode === 'fixed_total'
+                              ? tournament.pointsPerMatch
+                              : 200
+                          }
+                          value={match.scoreB ?? ''}
+                          placeholder="—"
+                          onChange={(e) => handleScoreChange(match, 'B', e.target.value)}
+                          aria-label={`Team B score on Court ${match.courtNumber}`}
+                          className={`w-16 h-11 rounded-lg border text-center font-mono text-xl font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#164194] ${
+                            bWon
+                              ? 'border-[#0B1F3A] bg-[#0B1F3A] text-white'
+                              : 'border-[#CBD5E1] bg-[#F4F6F9] text-[#0F172A]'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStepScore(match, 'B', 1);
+                          }}
+                          aria-label={`Increase Team B score on Court ${match.courtNumber}`}
+                          className="w-11 h-11 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] active:scale-95 flex items-center justify-center text-[#0F172A] cursor-pointer transition-all"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {tournament.scoringMode === 'fixed_total' && (
+                      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+                        <span>Quick Team A split:</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {quickPresets.map((val) => {
+                            const other = tournament.pointsPerMatch - val;
+                            return (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onUpdateScore(currentRound.roundNumber, match.id, val, other);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-md font-mono font-medium tabular-nums border transition-colors cursor-pointer ${
+                                  match.scoreA === val && match.scoreB === other
+                                    ? 'bg-[#0B1F3A] text-white border-[#0B1F3A]'
+                                    : 'bg-[#F4F6F9] text-[#0F172A] border-[#DCE2EC] hover:border-[#164194]'
+                                }`}
+                              >
+                                {val}-{other}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Round Completion Action Bar */}
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+            {tournament.format === 'mexicano' && isLastGeneratedRound ? (
+              <div className="w-full space-y-3">
+                <Alert
+                  variant={isCurrentRoundComplete ? 'success' : 'warning'}
+                  compact
+                  title={
+                    isCurrentRoundComplete
+                      ? `Round ${currentRound.roundNumber} complete.`
+                      : `Scores needed:`
+                  }
+                >
+                  {isCurrentRoundComplete
+                    ? 'Ready to seed the next round by live standings.'
+                    : `Enter all scores in Round ${currentRound.roundNumber} to generate Round ${tournament.rounds.length + 1}.`}
+                </Alert>
+                <div className="bg-white border border-[#DCE2EC] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-[#0B1F3A]">
+                      Dynamic Mexicano Pairing
+                    </div>
+                    <div className="text-xs text-[#475569] mt-0.5">
+                      {tournament.pairingMode === 'team'
+                        ? 'Pairs teams by rank (#1 vs #2 on Court 1)'
+                        : tournament.pairingMode === 'mixed'
+                          ? 'Pairs top M & F rankings dynamically on each court'
+                          : 'Pairs players dynamically by rank (#1 & #4 vs #2 & #3)'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!isCurrentRoundComplete}
+                      onClick={onGenerateNextMexicanoRound}
+                      className="min-h-[42px] px-4 py-2 rounded-lg bg-[#0B1F3A] hover:bg-[#164194] disabled:bg-[#DCE2EC] disabled:text-[#64748B] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      Generate Round {tournament.rounds.length + 1}
+                    </button>
+                    {totalScored > 0 && (
+                      <button
+                        type="button"
+                        onClick={onCrownWinner}
+                        className="min-h-[42px] px-4 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-[#0F172A] text-sm font-semibold cursor-pointer transition-colors"
+                      >
+                        Finish Event
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                {!isLastGeneratedRound ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectRound(activeRoundIndex + 1)}
+                    className="ml-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0B1F3A] hover:bg-[#164194] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                  >
+                    Next: Round {currentRound.roundNumber + 1}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onCrownWinner}
+                    className="ml-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0B1F3A] hover:bg-[#164194] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <Trophy className="w-4 h-4 text-[#F5B700]" />
+                    Crown Winner &amp; View Podium
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Sticky Live Standings */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-white border border-[#DCE2EC] rounded-xl overflow-hidden shadow-2xs">
+          <div className="px-5 py-4 border-b border-[#E9EEF5] flex items-center justify-between">
+            <div>
+              <h2 className="font-display text-lg font-extrabold uppercase tracking-wide text-[#0B1F3A]">
+                Live Standings
+              </h2>
+              <p className="text-xs text-[#475569]">Ranked by total points, then diff</p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenFullStandings}
+              className="text-xs font-semibold text-[#164194] hover:underline cursor-pointer"
+            >
+              Full Table →
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-[#0B1F3A] text-xs text-white uppercase tracking-wider">
+                  <th className="py-2.5 pl-5 pr-2 text-left font-semibold">#</th>
+                  <th className="py-2.5 px-2 text-left font-semibold">
+                    {tournament.pairingMode === 'team' ? 'Team' : 'Player'}
+                  </th>
+                  <th className="py-2.5 px-2 text-right font-semibold">MP</th>
+                  <th className="py-2.5 px-2 text-right font-semibold">W-L</th>
+                  <th className="py-2.5 px-2 text-right font-semibold">+/-</th>
+                  <th className="py-2.5 pl-2 pr-5 text-right font-semibold">PTS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E9EEF5]">
+                {standings.map((row) => {
+                  const diffStr = row.pointDiff > 0 ? `+${row.pointDiff}` : `${row.pointDiff}`;
+                  return (
+                    <tr key={row.playerId} className="hover:bg-[#F4F6F9] transition-colors">
+                      <td className="py-2.5 pl-5 pr-2 font-mono text-xs font-bold text-[#164194] tabular-nums">
+                        {row.rank}
+                      </td>
+                      <td className="py-2.5 px-2 font-semibold text-[#0F172A] truncate max-w-[160px]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <GenderTag gender={row.gender} size="sm" />
+                          <span>{row.playerName}</span>
+                        </span>
+                        {row.status === 'withdrawn' && (
+                          <span className="ml-1 text-[11px] font-normal text-[#64748B]">
+                            (Out)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-mono text-xs text-[#475569] tabular-nums">
+                        {row.matchesPlayed}
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-mono text-xs text-[#475569] tabular-nums">
+                        {row.wins}-{row.losses}
+                      </td>
+                      <td
+                        className={`py-2.5 px-2 text-right font-mono text-xs font-medium tabular-nums ${
+                          row.pointDiff > 0
+                            ? 'text-[#164194]'
+                            : row.pointDiff < 0
+                              ? 'text-[#DC3545]'
+                              : 'text-[#64748B]'
+                        }`}
+                      >
+                        {diffStr}
+                      </td>
+                      <td className="py-2.5 pl-2 pr-5 text-right font-mono font-bold text-[#0B1F3A] tabular-nums">
+                        {row.pointsFor}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+};
