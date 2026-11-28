@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import {
   estimateTournamentDuration,
-  SAMPLE_ROSTERS,
   SPORT_PRESETS,
 } from '../data/sports';
 import {
@@ -178,18 +177,30 @@ export const SetupView: React.FC<SetupViewProps> = ({
         setErrorMsg('Enter both partner names to add a team.');
         return;
       }
-      const ts = Date.now();
-      const first: Player = {
-        id: `p-${ts}-a-${Math.random().toString(36).slice(2, 5)}`,
-        name: trimmed,
-        gender: 'M',
-      };
-      const second: Player = {
-        id: `p-${ts}-b-${Math.random().toString(36).slice(2, 5)}`,
-        name: p2,
-        gender: 'F',
-      };
-      setPlayers((prev) => [...prev, first, second]);
+      setPlayers((prev) => {
+        const next = [...prev];
+        for (let i = 0; i + 1 < next.length; i += 2) {
+          if (!next[i].name.trim() && !next[i + 1].name.trim()) {
+            next[i] = { ...next[i], name: trimmed };
+            next[i + 1] = { ...next[i + 1], name: p2 };
+            return next;
+          }
+        }
+        const ts = Date.now();
+        return [
+          ...next,
+          {
+            id: `p-${ts}-a-${Math.random().toString(36).slice(2, 5)}`,
+            name: trimmed,
+            gender: 'M',
+          },
+          {
+            id: `p-${ts}-b-${Math.random().toString(36).slice(2, 5)}`,
+            name: p2,
+            gender: 'F',
+          },
+        ];
+      });
       setNewPlayerName('');
       setNewPlayerPartner('');
       setCustomRounds(null);
@@ -202,25 +213,44 @@ export const SetupView: React.FC<SetupViewProps> = ({
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const existingNames = new Set(players.map((p) => p.name.toLowerCase()));
-    const added: Player[] = [];
-    parts.forEach((part, idx) => {
+    const existingNames = new Set(
+      players.map((p) => p.name.trim().toLowerCase()).filter(Boolean)
+    );
+    const toInsert: string[] = [];
+    parts.forEach((part) => {
       if (existingNames.has(part.toLowerCase())) return;
       existingNames.add(part.toLowerCase());
-      added.push({
-        id: `p-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-        name: part,
-        gender:
-          pairingMode === 'mixed'
-            ? newPlayerGender
-            : (players.length + idx) % 2 === 0
-              ? 'M'
-              : 'F',
-      });
+      toInsert.push(part);
     });
 
-    if (added.length > 0) {
-      setPlayers((prev) => [...prev, ...added]);
+    if (toInsert.length > 0) {
+      setPlayers((prev) => {
+        const next = [...prev];
+        let insertIdx = 0;
+        for (let i = 0; i < next.length && insertIdx < toInsert.length; i++) {
+          if (!next[i].name.trim()) {
+            next[i] = {
+              ...next[i],
+              name: toInsert[insertIdx++],
+              gender: pairingMode === 'mixed' ? newPlayerGender : next[i].gender,
+            };
+          }
+        }
+        while (insertIdx < toInsert.length) {
+          const idx = next.length;
+          next.push({
+            id: `p-${Date.now()}-${insertIdx}-${Math.random().toString(36).slice(2, 6)}`,
+            name: toInsert[insertIdx++],
+            gender:
+              pairingMode === 'mixed'
+                ? newPlayerGender
+                : idx % 2 === 0
+                  ? 'M'
+                  : 'F',
+          });
+        }
+        return next;
+      });
       setCustomRounds(null);
       setErrorMsg(null);
     }
@@ -286,11 +316,10 @@ export const SetupView: React.FC<SetupViewProps> = ({
   };
 
   const handleLoadSample = (count: 4 | 5 | 8 | 12) => {
-    const sample = SAMPLE_ROSTERS[count];
     setPlayers(
-      sample.map((name, i) => ({
+      Array.from({ length: count }, (_, i) => ({
         id: `p-${Date.now()}-${i}`,
-        name,
+        name: '',
         gender: i % 2 === 0 ? 'M' : 'F',
       }))
     );
@@ -313,6 +342,14 @@ export const SetupView: React.FC<SetupViewProps> = ({
   };
 
   const handleSubmit = () => {
+    const blankCount = players.filter((p) => p.name.trim().length === 0).length;
+    if (blankCount > 0) {
+      setErrorMsg(
+        `Please fill in all player names (${blankCount} blank) or remove unused slots.`
+      );
+      return;
+    }
+
     const cleanedPlayers = players
       .map((p) => ({ ...p, name: p.name.trim() }))
       .filter((p) => p.name.length > 0);
@@ -918,8 +955,9 @@ export const SetupView: React.FC<SetupViewProps> = ({
                         type="text"
                         value={p1.name}
                         onChange={(e) => handleUpdatePlayerName(p1.id, e.target.value)}
+                        placeholder={`Player ${tIdx * 2 + 1}`}
                         aria-label={`Team ${tIdx + 1} Player 1`}
-                        className="flex-1 min-w-0 h-9 px-2.5 rounded bg-white border border-[#DCE2EC] text-sm font-medium text-[#0F172A] focus:outline-none focus:ring-1 focus:ring-[#164194]"
+                        className="flex-1 min-w-0 h-9 px-2.5 rounded bg-white border border-[#DCE2EC] text-sm font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-1 focus:ring-[#164194]"
                       />
                       <button
                         type="button"
@@ -938,8 +976,9 @@ export const SetupView: React.FC<SetupViewProps> = ({
                         type="text"
                         value={p2.name}
                         onChange={(e) => handleUpdatePlayerName(p2.id, e.target.value)}
+                        placeholder={`Player ${tIdx * 2 + 2}`}
                         aria-label={`Team ${tIdx + 1} Player 2`}
-                        className="flex-1 min-w-0 h-9 px-2.5 rounded bg-white border border-[#DCE2EC] text-sm font-medium text-[#0F172A] focus:outline-none focus:ring-1 focus:ring-[#164194]"
+                        className="flex-1 min-w-0 h-9 px-2.5 rounded bg-white border border-[#DCE2EC] text-sm font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-1 focus:ring-[#164194]"
                       />
                       <button
                         type="button"
@@ -966,7 +1005,7 @@ export const SetupView: React.FC<SetupViewProps> = ({
                 })}
                 {players.length % 2 === 1 && (
                   <Alert variant="warning" compact>
-                    1 unpaired player ({players[players.length - 1].name}) — add one more partner to form another team.
+                    1 unpaired player ({players[players.length - 1].name.trim() || `Player ${players.length}`}) — add one more partner to form another team.
                   </Alert>
                 )}
               </div>
@@ -984,8 +1023,9 @@ export const SetupView: React.FC<SetupViewProps> = ({
                       type="text"
                       value={player.name}
                       onChange={(e) => handleUpdatePlayerName(player.id, e.target.value)}
+                      placeholder={`Player ${index + 1}`}
                       aria-label={`Player ${index + 1} name`}
-                      className="flex-1 min-w-0 bg-transparent text-sm font-medium text-[#0F172A] focus:outline-none"
+                      className="flex-1 min-w-0 bg-transparent text-sm font-medium text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
                     />
                     <button
                       type="button"
@@ -1002,7 +1042,7 @@ export const SetupView: React.FC<SetupViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemovePlayer(player.id)}
-                      aria-label={`Remove ${player.name}`}
+                      aria-label={`Remove ${player.name.trim() || `Player ${index + 1}`}`}
                       className="w-8 h-8 rounded-md flex items-center justify-center text-[#64748B] hover:text-[#DC3545] hover:bg-[#DC3545]/10 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />

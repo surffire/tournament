@@ -122,24 +122,3 @@ export function estimateTournamentDuration(params: {
     remainingLabel: remainingMinutes === 0 ? 'Complete' : `~${formatDurationCompact(remainingMinutes)}`,
   };
 }
-
-export const SAMPLE_ROSTERS: Record<number, string[]> = {
-  4: ['Mateo', 'Sofia', 'Lucas', 'Elena'],
-  5: ['Mateo', 'Sofia', 'Lucas', 'Elena', 'Diego'],
-  6: ['Mateo', 'Sofia', 'Lucas', 'Elena', 'Diego', 'Clara'],
-  8: ['Mateo', 'Sofia', 'Lucas', 'Elena', 'Diego', 'Clara', 'Hugo', 'Nora'],
-  12: [
-    'Mateo',
-    'Sofia',
-    'Lucas',
-    'Elena',
-    'Diego',
-    'Clara',
-    'Hugo',
-    'Nora',
-    'Leo',
-    'Maya',
-    'Julian',
-    'Zoe',
-  ],
-};
