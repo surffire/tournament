@@ -57,6 +57,36 @@ export function formatDurationCompact(minutes: number): string {
   return mins === 0 ? `${hrs}h` : `${hrs}h ${mins}m`;
 }
 
+export function formatCountdownSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function getRecommendedMatchMinutes(
+  sport: Sport,
+  pointsPerMatch: number,
+  scoringMode: ScoringMode
+): number {
+  const preset = SPORT_PRESETS[sport];
+  const expectedRallies =
+    scoringMode === 'fixed_total'
+      ? Math.max(1, pointsPerMatch)
+      : Math.max(1, Math.round(pointsPerMatch * 1.65));
+
+  const rawGameMinutes = (expectedRallies * preset.avgSecondsPerPoint) / 60;
+  return Math.max(3, Math.round(rawGameMinutes));
+}
+
+export function getRecommendedMatchDurationSeconds(
+  sport: Sport,
+  pointsPerMatch: number,
+  scoringMode: ScoringMode
+): number {
+  return getRecommendedMatchMinutes(sport, pointsPerMatch, scoringMode) * 60;
+}
+
 export interface DurationEstimate {
   perGameMinutes: number;
   perGameRangeLabel: string;
@@ -83,7 +113,11 @@ export function estimateTournamentDuration(params: {
       : Math.max(1, Math.round(params.pointsPerMatch * 1.65));
 
   const rawGameMinutes = (expectedRallies * preset.avgSecondsPerPoint) / 60;
-  const perGameMinutes = Math.max(3, Math.round(rawGameMinutes));
+  const perGameMinutes = getRecommendedMatchMinutes(
+    params.sport,
+    params.pointsPerMatch,
+    params.scoringMode
+  );
   const low = Math.max(2, Math.floor(rawGameMinutes * 0.88));
   const high = Math.max(low + 1, Math.ceil(rawGameMinutes * 1.15));
 

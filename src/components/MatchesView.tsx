@@ -5,15 +5,27 @@ import {
   Clock,
   FileDown,
   Minus,
+  Play,
   Plus,
   RotateCcw,
   Share2,
   Sparkles,
+  Square,
+  Timer,
   Trophy,
   Tv,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import { estimateTournamentDuration, SPORT_PRESETS } from '../data/sports';
+import {
+  estimateTournamentDuration,
+  formatCountdownSeconds,
+  getRecommendedMatchDurationSeconds,
+  getRecommendedMatchMinutes,
+  SPORT_PRESETS,
+} from '../data/sports';
+import { useMatchTimers } from '../hooks/useMatchTimers';
 import { Match, StandingRow, Tournament } from '../types/tournament';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
@@ -56,6 +68,37 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
 }) => {
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
 
+  const recommendedMatchMinutes = getRecommendedMatchMinutes(
+    tournament.sport,
+    tournament.pointsPerMatch,
+    tournament.scoringMode
+  );
+  const recommendedMatchSeconds = getRecommendedMatchDurationSeconds(
+    tournament.sport,
+    tournament.pointsPerMatch,
+    tournament.scoringMode
+  );
+  const scoredMatchIds = tournament.rounds.flatMap((r) =>
+    r.matches
+      .filter((m) => m.scoreA !== null && m.scoreB !== null)
+      .map((m) => m.id)
+  );
+
+  const {
+    getTimer,
+    startTimer,
+    stopTimer,
+    resetTimer,
+    startMultipleTimers,
+    stopMultipleTimers,
+    soundEnabled,
+    setSoundEnabled,
+  } = useMatchTimers({
+    tournamentId: tournament.id,
+    recommendedSeconds: recommendedMatchSeconds,
+    scoredMatchIds,
+  });
+
   const playerObjMap = new Map(tournament.players.map((p) => [p.id, p]));
   const teamMap = new Map((tournament.teams ?? []).map((t) => [t.id, t.name]));
   const currentRound = tournament.rounds[activeRoundIndex] ?? tournament.rounds[0];
@@ -63,6 +106,11 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
   if (!currentRound) {
     return null;
   }
+
+  const activeMatchIds = currentRound.matches
+    .filter((m) => m.scoreA === null || m.scoreB === null)
+    .map((m) => m.id);
+  const runningActiveCount = activeMatchIds.filter((id) => getTimer(id).isRunning).length;
 
   const totalScheduled = tournament.rounds.reduce((sum, r) => sum + r.matches.length, 0);
   const totalScored = tournament.rounds.reduce(
@@ -373,42 +421,165 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
             </Alert>
           )}
 
+          {activeMatchIds.length > 0 && (
+            <div className="bg-white border border-[#DCE2EC] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
+                <Timer className="w-4 h-4 text-[#164194] shrink-0" />
+                <span className="font-semibold text-[#0B1F3A]">Court Timers</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  Recommended {recommendedMatchMinutes}:00 ({tournament.pointsPerMatch} pts)
+                </span>
+                {runningActiveCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#15803D] font-mono tabular-nums">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse"
+                        aria-hidden="true"
+                      />
+                      {runningActiveCount} in progress
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled((v) => !v)}
+                  aria-label={soundEnabled ? 'Mute timer alert sound' : 'Unmute timer alert sound'}
+                  title={soundEnabled ? 'Sound alert on' : 'Sound alert muted'}
+                  className="min-h-[40px] px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-xs font-medium text-[#475569] hover:text-[#0B1F3A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5 text-[#164194]" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5 text-[#64748B]" />
+                  )}
+                  <span className="hidden sm:inline">{soundEnabled ? 'Alert On' : 'Muted'}</span>
+                </button>
+                {activeMatchIds.length > 1 && (
+                  <>
+                    {runningActiveCount < activeMatchIds.length && (
+                      <button
+                        type="button"
+                        onClick={() => startMultipleTimers(activeMatchIds)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#0B1F3A] hover:bg-[#164194] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        Start All Courts
+                      </button>
+                    )}
+                    {runningActiveCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => stopMultipleTimers(activeMatchIds)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-[#0B1F3A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        <Square className="w-3.5 h-3.5 text-[#DC2626]" />
+                        Stop All
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-4">
             {currentRound.matches.map((match) => {
               const isScored = match.scoreA !== null && match.scoreB !== null;
               const aWon = isScored && (match.scoreA ?? 0) > (match.scoreB ?? 0);
               const bWon = isScored && (match.scoreB ?? 0) > (match.scoreA ?? 0);
               const isFocused = editingMatchId === match.id;
+              const timer = getTimer(match.id);
+              const isWarning =
+                !isScored &&
+                timer.isRunning &&
+                timer.remainingSeconds > 0 &&
+                timer.remainingSeconds <= 60;
+              const isTimeUp = !isScored && timer.isFinished;
 
               return (
                 <div
                   key={match.id}
                   onClick={() => setEditingMatchId(match.id)}
-                  className={`bg-white rounded-xl border transition-colors shadow-2xs ${
+                  className={`bg-white rounded-xl border transition-colors shadow-2xs overflow-hidden ${
                     isScored
                       ? 'border-[#164194]/45'
-                      : isFocused
-                        ? 'border-[#164194]'
-                        : 'border-[#DCE2EC]'
+                      : isTimeUp
+                        ? 'border-[#DC2626]/60'
+                        : timer.isRunning
+                          ? isWarning
+                            ? 'border-[#D97706]'
+                            : 'border-[#16A34A]'
+                          : isFocused
+                            ? 'border-[#164194]'
+                            : 'border-[#DCE2EC]'
                   }`}
                 >
-                  <div className="px-5 py-3 border-b border-[#E9EEF5] flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div
+                    className={`px-5 py-3 border-b border-[#E9EEF5] flex flex-wrap items-center justify-between gap-2 ${
+                      !isScored && timer.isRunning
+                        ? isWarning
+                          ? 'bg-[#D97706]/[0.05]'
+                          : 'bg-[#16A34A]/[0.05]'
+                        : isTimeUp
+                          ? 'bg-[#DC2626]/[0.04]'
+                          : ''
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <span className="font-display font-extrabold uppercase tracking-wide text-sm text-[#0B1F3A]">
                         Court {match.courtNumber}
                       </span>
-                      <span className="text-xs text-[#64748B]" aria-hidden="true">
-                        ·
-                      </span>
-                      <span
-                        className={`text-xs font-semibold ${
-                          isScored ? 'text-[#164194]' : 'text-[#64748B]'
-                        }`}
-                      >
-                        {isScored ? 'Score recorded' : 'Waiting for result'}
-                      </span>
+                      {!isScored && timer.isRunning ? (
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${
+                            isWarning
+                              ? 'bg-[#D97706]/12 border-[#D97706]/35 text-[#B45309]'
+                              : 'bg-[#16A34A]/12 border-[#16A34A]/35 text-[#15803D]'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                              isWarning ? 'bg-[#D97706]' : 'bg-[#16A34A]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          In Progress
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-xs text-[#64748B]" aria-hidden="true">
+                            ·
+                          </span>
+                          <span
+                            className={`text-xs font-semibold ${
+                              isScored
+                                ? 'text-[#164194]'
+                                : isTimeUp
+                                  ? 'text-[#DC2626]'
+                                  : 'text-[#64748B]'
+                            }`}
+                          >
+                            {isScored
+                              ? 'Score recorded'
+                              : isTimeUp
+                                ? 'Time up'
+                                : timer.isModified
+                                  ? 'Paused'
+                                  : 'Waiting for result'}
+                          </span>
+                        </>
+                      )}
+                      {isWarning && (
+                        <span className="text-xs font-semibold text-[#B45309]">
+                          · Under 1m left
+                        </span>
+                      )}
                     </div>
-                    {isScored && (
+                    {isScored ? (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -416,11 +587,66 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
                           onUpdateScore(currentRound.roundNumber, match.id, null, null);
                         }}
                         aria-label={`Clear Court ${match.courtNumber} score`}
-                        className="text-xs font-medium text-[#475569] hover:text-[#0B1F3A] inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-[#E9EEF5] cursor-pointer transition-colors"
+                        className="min-h-[40px] text-xs font-medium text-[#475569] hover:text-[#0B1F3A] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-[#E9EEF5] cursor-pointer whitespace-nowrap transition-colors"
                       >
-                        <RotateCcw className="w-3 h-3" />
+                        <RotateCcw className="w-3.5 h-3.5" />
                         Reset
                       </button>
+                    ) : (
+                      <div
+                        className="flex items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <span
+                          aria-label={`Court ${match.courtNumber} countdown timer`}
+                          className={`font-mono text-base font-bold tabular-nums tracking-tight px-2.5 py-1.5 rounded-lg border ${
+                            isTimeUp
+                              ? 'border-[#DC2626]/40 bg-[#DC2626]/5 text-[#DC2626]'
+                              : isWarning
+                                ? 'border-[#D97706]/40 bg-[#D97706]/5 text-[#D97706]'
+                                : timer.isRunning
+                                  ? 'border-[#164194]/40 bg-[#164194]/5 text-[#164194]'
+                                  : 'border-[#DCE2EC] bg-[#F4F6F9] text-[#0B1F3A]'
+                          }`}
+                        >
+                          {formatCountdownSeconds(timer.remainingSeconds)}
+                        </span>
+
+                        {timer.isRunning ? (
+                          <button
+                            type="button"
+                            onClick={() => stopTimer(match.id)}
+                            aria-label={`Stop timer for Court ${match.courtNumber}`}
+                            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#E9EEF5] text-[#0B1F3A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Square className="w-3.5 h-3.5 text-[#DC2626]" />
+                            Stop
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => startTimer(match.id)}
+                            aria-label={`Start timer for Court ${match.courtNumber}`}
+                            className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#0B1F3A] hover:bg-[#164194] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            {timer.isFinished ? 'Restart' : timer.isModified ? 'Resume' : 'Start'}
+                          </button>
+                        )}
+
+                        {timer.isModified && !timer.isRunning && (
+                          <button
+                            type="button"
+                            onClick={() => resetTimer(match.id)}
+                            aria-label={`Reset timer for Court ${match.courtNumber}`}
+                            title={`Reset to ${formatCountdownSeconds(recommendedMatchSeconds)}`}
+                            className="min-h-[40px] px-3 py-2 rounded-lg border border-[#DCE2EC] bg-white hover:bg-[#E9EEF5] text-xs font-medium text-[#475569] hover:text-[#0B1F3A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Reset</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
 
