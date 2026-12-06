@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Coffee,
   FileDown,
   Minus,
   Play,
@@ -101,11 +102,41 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
 
   const playerObjMap = new Map(tournament.players.map((p) => [p.id, p]));
   const teamMap = new Map((tournament.teams ?? []).map((t) => [t.id, t.name]));
+  const teamObjMap = new Map((tournament.teams ?? []).map((t) => [t.id, t]));
+  const sitOutsMap = new Map(standings.map((s) => [s.playerId, s.sitOuts]));
   const currentRound = tournament.rounds[activeRoundIndex] ?? tournament.rounds[0];
 
   if (!currentRound) {
     return null;
   }
+
+  const playingPlayerIds = new Set(
+    currentRound.matches.flatMap((m) => [...m.teamA, ...m.teamB])
+  );
+  const restingPlayerIds =
+    currentRound.restingPlayerIds.length > 0
+      ? currentRound.restingPlayerIds
+      : tournament.players
+          .filter(
+            (p) =>
+              p.status !== 'withdrawn' &&
+              (p.joinedAtRound ?? 1) <= currentRound.roundNumber &&
+              !playingPlayerIds.has(p.id)
+          )
+          .map((p) => p.id);
+
+  const restingTeams =
+    tournament.pairingMode === 'team'
+      ? (currentRound.restingTeamIds ?? [])
+          .map((tid) => teamObjMap.get(tid))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t))
+      : [];
+
+  const restingEntityIds = new Set<string>(
+    tournament.pairingMode === 'team' && (currentRound.restingTeamIds?.length ?? 0) > 0
+      ? (currentRound.restingTeamIds ?? [])
+      : restingPlayerIds
+  );
 
   const activeMatchIds = currentRound.matches
     .filter((m) => m.scoreA === null || m.scoreB === null)
@@ -400,25 +431,94 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
             </Alert>
           )}
 
-          {currentRound.restingPlayerIds.length > 0 && (
-            <Alert variant="info">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">
-                  Sitting out Round {currentRound.roundNumber}:
-                </span>
-                <span className="font-semibold flex flex-wrap items-center gap-3">
-                  {currentRound.restingPlayerIds.map((id) => (
-                    <span
-                      key={id}
-                      className="inline-flex items-center gap-1.5 bg-white/85 text-[#212529] px-2 py-0.5 rounded-md"
-                    >
-                      <GenderTag gender={playerObjMap.get(id)?.gender} size="sm" />
-                      <span>{playerObjMap.get(id)?.name ?? 'Player'}</span>
-                    </span>
-                  ))}
+          {restingPlayerIds.length > 0 ? (
+            <section
+              aria-label={`Resting players in Round ${currentRound.roundNumber}`}
+              className="bg-white border border-[#DCE2EC] rounded-xl overflow-hidden shadow-2xs"
+            >
+              <div className="px-5 py-3 border-b border-[#E9EEF5] bg-[#F4F6F9] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Coffee className="w-4 h-4 text-[#164194] shrink-0" />
+                  <h2 className="font-display text-sm font-extrabold uppercase tracking-wide text-[#0B1F3A]">
+                    Resting · Round {currentRound.roundNumber}
+                  </h2>
+                </div>
+                <span className="font-mono text-xs font-semibold text-[#475569] tabular-nums">
+                  {tournament.pairingMode === 'team' && restingTeams.length > 0
+                    ? `${restingTeams.length} ${restingTeams.length === 1 ? 'team' : 'teams'} (${restingPlayerIds.length} players)`
+                    : `${restingPlayerIds.length} ${restingPlayerIds.length === 1 ? 'player' : 'players'} sitting out`}
                 </span>
               </div>
-            </Alert>
+
+              <div className="p-4">
+                {tournament.pairingMode === 'team' && restingTeams.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {restingTeams.map((team) => {
+                      const sitOuts = sitOutsMap.get(team.id);
+                      const p1 = playerObjMap.get(team.playerIds[0]);
+                      const p2 = playerObjMap.get(team.playerIds[1]);
+                      return (
+                        <div
+                          key={team.id}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-[#DCE2EC] bg-[#F4F6F9]"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-[#0F172A] truncate">
+                              {team.name}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-xs text-[#475569] mt-0.5">
+                              {p1 && <GenderTag gender={p1.gender} size="sm" />}
+                              {p2 && <GenderTag gender={p2.gender} size="sm" />}
+                              <span>Bye this round</span>
+                            </div>
+                          </div>
+                          {typeof sitOuts === 'number' && (
+                            <span className="font-mono text-xs font-semibold text-[#475569] tabular-nums shrink-0">
+                              {sitOuts}× rest
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {restingPlayerIds.map((id) => {
+                      const p = playerObjMap.get(id);
+                      const sitOuts = sitOutsMap.get(id);
+                      return (
+                        <div
+                          key={id}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-[#DCE2EC] bg-[#F4F6F9]"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <GenderTag gender={p?.gender} size="sm" />
+                            <span className="text-sm font-semibold text-[#0F172A] truncate">
+                              {p?.name ?? 'Player'}
+                            </span>
+                          </div>
+                          {typeof sitOuts === 'number' && (
+                            <span className="font-mono text-xs font-semibold text-[#475569] tabular-nums shrink-0">
+                              {sitOuts}× rest
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          ) : (
+            <div className="px-4 py-2.5 rounded-xl border border-[#DCE2EC] bg-white/80 flex items-center justify-between gap-2 text-xs text-[#475569]">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <Coffee className="w-3.5 h-3.5 text-[#64748B]" />
+                Resting · Round {currentRound.roundNumber}
+              </span>
+              <span className="font-mono tabular-nums text-[#64748B]">
+                0 resting — all {playingPlayerIds.size} players on court
+              </span>
+            </div>
           )}
 
           {activeMatchIds.length > 0 && (
@@ -898,34 +998,45 @@ export const MatchesView: React.FC<MatchesViewProps> = ({
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[#0B1F3A] text-xs text-white uppercase tracking-wider">
-                  <th className="py-2.5 pl-5 pr-2 text-left font-semibold">#</th>
-                  <th className="py-2.5 px-2 text-left font-semibold">
+                  <th className="py-2.5 pl-5 pr-2 text-left font-semibold whitespace-nowrap">#</th>
+                  <th className="py-2.5 px-2 text-left font-semibold whitespace-nowrap">
                     {tournament.pairingMode === 'team' ? 'Team' : 'Player'}
                   </th>
-                  <th className="py-2.5 px-2 text-right font-semibold">MP</th>
-                  <th className="py-2.5 px-2 text-right font-semibold">W-L</th>
-                  <th className="py-2.5 px-2 text-right font-semibold">+/-</th>
-                  <th className="py-2.5 pl-2 pr-5 text-right font-semibold">PTS</th>
+                  <th className="py-2.5 px-2 text-right font-semibold whitespace-nowrap">Matches Played</th>
+                  <th className="py-2.5 px-2 text-right font-semibold whitespace-nowrap">W-L</th>
+                  <th className="py-2.5 px-2 text-right font-semibold whitespace-nowrap">+/-</th>
+                  <th className="py-2.5 pl-2 pr-5 text-right font-semibold whitespace-nowrap">PTS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E9EEF5]">
                 {standings.map((row) => {
                   const diffStr = row.pointDiff > 0 ? `+${row.pointDiff}` : `${row.pointDiff}`;
+                  const isRestingNow = restingEntityIds.has(row.playerId);
                   return (
-                    <tr key={row.playerId} className="hover:bg-[#F4F6F9] transition-colors">
+                    <tr
+                      key={row.playerId}
+                      className={`hover:bg-[#F4F6F9] transition-colors ${
+                        isRestingNow ? 'bg-[#F4F6F9]/75' : ''
+                      }`}
+                    >
                       <td className="py-2.5 pl-5 pr-2 font-mono text-xs font-bold text-[#164194] tabular-nums">
                         {row.rank}
                       </td>
-                      <td className="py-2.5 px-2 font-semibold text-[#0F172A] truncate max-w-[160px]">
-                        <span className="inline-flex items-center gap-1.5">
+                      <td className="py-2.5 px-2 font-semibold text-[#0F172A] max-w-[185px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <GenderTag gender={row.gender} size="sm" />
-                          <span>{row.playerName}</span>
-                        </span>
-                        {row.status === 'withdrawn' && (
-                          <span className="ml-1 text-[11px] font-normal text-[#64748B]">
-                            (Out)
-                          </span>
-                        )}
+                          <span className="truncate">{row.playerName}</span>
+                          {isRestingNow && (
+                            <span className="text-[11px] font-semibold text-[#475569] shrink-0">
+                              · Rest
+                            </span>
+                          )}
+                          {row.status === 'withdrawn' && (
+                            <span className="text-[11px] font-normal text-[#64748B] shrink-0">
+                              (Out)
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-2 text-right font-mono text-xs text-[#475569] tabular-nums">
                         {row.matchesPlayed}

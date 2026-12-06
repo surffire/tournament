@@ -36,36 +36,61 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
   }, [standings, sortByAvg]);
 
   const getPlayerMatches = (playerId: string) => {
-    const list: {
-      roundNumber: number;
-      courtNumber: number;
-      partnerName: string;
-      opponentNames: [string, string];
-      teamScore: number | null;
-      oppScore: number | null;
-    }[] = [];
+    const list: (
+      | {
+          kind: 'match';
+          roundNumber: number;
+          courtNumber: number;
+          partnerName: string;
+          opponentNames: [string, string];
+          teamScore: number | null;
+          oppScore: number | null;
+        }
+      | {
+          kind: 'rest';
+          roundNumber: number;
+        }
+    )[] = [];
 
     for (const round of tournament.rounds) {
+      let playedRound = false;
       for (const m of round.matches) {
-        const inA = m.teamA.includes(playerId);
-        const inB = m.teamB.includes(playerId);
+        const inA = m.teamA.includes(playerId) || m.teamAId === playerId;
+        const inB = m.teamB.includes(playerId) || m.teamBId === playerId;
         if (!inA && !inB) continue;
 
-        const partnerId = inA
-          ? m.teamA.find((id) => id !== playerId) ?? ''
-          : m.teamB.find((id) => id !== playerId) ?? '';
+        playedRound = true;
+        const mySideIds = inA ? m.teamA : m.teamB;
+        const isTeamEntry = m.teamAId === playerId || m.teamBId === playerId;
+        const partnerId = isTeamEntry
+          ? ''
+          : mySideIds.find((id) => id !== playerId) ?? '';
         const oppIds = inA ? m.teamB : m.teamA;
 
         list.push({
+          kind: 'match',
           roundNumber: round.roundNumber,
           courtNumber: m.courtNumber,
-          partnerName: playerMap.get(partnerId) ?? 'Player',
+          partnerName: isTeamEntry
+            ? `${playerMap.get(mySideIds[0]) ?? 'P1'} & ${playerMap.get(mySideIds[1]) ?? 'P2'}`
+            : playerMap.get(partnerId) ?? 'Partner',
           opponentNames: [
             playerMap.get(oppIds[0]) ?? 'Player',
             playerMap.get(oppIds[1]) ?? 'Player',
           ],
           teamScore: inA ? m.scoreA : m.scoreB,
           oppScore: inA ? m.scoreB : m.scoreA,
+        });
+      }
+
+      if (
+        !playedRound &&
+        (round.restingPlayerIds.includes(playerId) ||
+          (round.restingTeamIds ?? []).includes(playerId))
+      ) {
+        list.push({
+          kind: 'rest',
+          roundNumber: round.roundNumber,
         });
       }
     }
@@ -96,7 +121,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
             </span>
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#0B1F3A] tracking-tight">
-            Tournament Standings
+            Results
           </h1>
         </div>
 
@@ -157,20 +182,20 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-[#0B1F3A] text-xs text-white">
-                <th className="py-3 pl-5 pr-3 text-left font-semibold">Rank</th>
-                <th className="py-3 px-3 text-left font-semibold">
+                <th className="py-3 pl-5 pr-3 text-left font-semibold whitespace-nowrap">Rank</th>
+                <th className="py-3 px-3 text-left font-semibold whitespace-nowrap">
                   {tournament.pairingMode === 'team' ? 'Team' : 'Player'}
                 </th>
-                <th className="py-3 px-3 text-right font-semibold">MP</th>
-                <th className="py-3 px-3 text-right font-semibold">W</th>
-                <th className="py-3 px-3 text-right font-semibold">D</th>
-                <th className="py-3 px-3 text-right font-semibold">L</th>
-                <th className="py-3 px-3 text-right font-semibold">PF</th>
-                <th className="py-3 px-3 text-right font-semibold">PA</th>
-                <th className="py-3 px-3 text-right font-semibold">+/-</th>
-                <th className="py-3 px-3 text-right font-semibold">Avg</th>
-                <th className="py-3 px-3 text-right font-semibold">Rest</th>
-                <th className="py-3 pl-3 pr-5 text-right font-semibold">PTS</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Matches Played</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">W</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">D</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">L</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Points For</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Points Against</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">+/-</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Avg</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Rest</th>
+                <th className="py-3 pl-3 pr-5 text-right font-semibold whitespace-nowrap">PTS</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E9EEF5]">
@@ -253,6 +278,26 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
                           ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                               {playerMatches.map((pm) => {
+                                if (pm.kind === 'rest') {
+                                  return (
+                                    <div
+                                      key={`rest-${pm.roundNumber}`}
+                                      className="bg-white border border-dashed border-[#CBD5E1] rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="text-[#475569]">
+                                          R{pm.roundNumber} · Bye
+                                        </div>
+                                        <div className="font-semibold text-[#64748B] mt-0.5">
+                                          Resting this round
+                                        </div>
+                                      </div>
+                                      <div className="font-mono font-semibold text-xs text-[#64748B] shrink-0">
+                                        REST
+                                      </div>
+                                    </div>
+                                  );
+                                }
                                 const scored =
                                   pm.teamScore !== null && pm.oppScore !== null;
                                 const won =

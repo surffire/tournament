@@ -20,7 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   const navItems: { id: AppView; label: string; disabled?: boolean }[] = [
     { id: 'setup', label: 'Setup' },
     { id: 'matches', label: 'Matches', disabled: !hasTournament },
-    { id: 'standings', label: 'Standings', disabled: !hasTournament },
+    { id: 'standings', label: 'Results', disabled: !hasTournament },
     { id: 'matrix', label: 'Partners', disabled: !hasTournament },
   ];
 

@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Maximize2, Minimize2, Tv, X } from 'lucide-react';
+import { Check, Coffee, Copy, Maximize2, Minimize2, Tv, X } from 'lucide-react';
 import { SPORT_PRESETS } from '../data/sports';
 import { StandingRow, Tournament } from '../types/tournament';
 import { buildShareUrl } from '../services/api';
-import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
 import { SportIcon } from './SportIcon';
 
@@ -39,6 +38,17 @@ export const TvLeaderboardView: React.FC<TvLeaderboardViewProps> = ({
     );
     return pending ?? tournament.rounds[tournament.rounds.length - 1];
   }, [tournament.rounds]);
+
+  const tvRestingEntityIds = useMemo(() => {
+    if (!displayRound) return new Set<string>();
+    if (
+      tournament.pairingMode === 'team' &&
+      (displayRound.restingTeamIds?.length ?? 0) > 0
+    ) {
+      return new Set(displayRound.restingTeamIds);
+    }
+    return new Set(displayRound.restingPlayerIds);
+  }, [displayRound, tournament.pairingMode]);
 
   const PAGE_SIZE = 12;
   const totalPages = Math.max(1, Math.ceil(standings.length / PAGE_SIZE));
@@ -222,14 +232,14 @@ export const TvLeaderboardView: React.FC<TvLeaderboardViewProps> = ({
             <table className="w-full">
               <thead>
                 <tr className="border-b border-white/15 bg-[#061224]/50 text-xs uppercase tracking-wider text-white/70">
-                  <th className="py-3.5 pl-6 pr-3 text-left font-semibold">#</th>
-                  <th className="py-3.5 px-3 text-left font-semibold">
+                  <th className="py-3.5 pl-6 pr-3 text-left font-semibold whitespace-nowrap">#</th>
+                  <th className="py-3.5 px-3 text-left font-semibold whitespace-nowrap">
                     {tournament.pairingMode === 'team' ? 'Team' : 'Player'}
                   </th>
-                  <th className="py-3.5 px-3 text-right font-semibold">MP</th>
-                  <th className="py-3.5 px-3 text-right font-semibold">W-L</th>
-                  <th className="py-3.5 px-3 text-right font-semibold">+/-</th>
-                  <th className="py-3.5 pl-3 pr-6 text-right font-semibold">PTS</th>
+                  <th className="py-3.5 px-3 text-right font-semibold whitespace-nowrap">Matches Played</th>
+                  <th className="py-3.5 px-3 text-right font-semibold whitespace-nowrap">W-L</th>
+                  <th className="py-3.5 px-3 text-right font-semibold whitespace-nowrap">+/-</th>
+                  <th className="py-3.5 pl-3 pr-6 text-right font-semibold whitespace-nowrap">PTS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
@@ -253,6 +263,11 @@ export const TvLeaderboardView: React.FC<TvLeaderboardViewProps> = ({
                           <GenderTag gender={row.gender} size="md" />
                           <span>{row.playerName}</span>
                         </span>
+                        {tvRestingEntityIds.has(row.playerId) && (
+                          <span className="ml-2 text-xs font-semibold text-white/70">
+                            · Resting
+                          </span>
+                        )}
                         {row.status === 'withdrawn' && (
                           <span className="ml-2 text-xs text-white/60">(Withdrawn)</span>
                         )}
@@ -351,11 +366,32 @@ export const TvLeaderboardView: React.FC<TvLeaderboardViewProps> = ({
               </div>
 
               {displayRound.restingPlayerIds.length > 0 && (
-                <Alert variant="dark" title="Resting this round:">
-                  {displayRound.restingPlayerIds
-                    .map((id) => playerObjMap.get(id)?.name ?? 'Player')
-                    .join(', ')}
-                </Alert>
+                <div className="bg-[#0B1F3A] border border-white/15 rounded-2xl p-5">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="font-display font-bold text-base text-[#F5B700] inline-flex items-center gap-2">
+                      <Coffee className="w-4 h-4" />
+                      Resting · Round {displayRound.roundNumber}
+                    </span>
+                    <span className="font-mono text-xs text-white/70 tabular-nums">
+                      {displayRound.restingPlayerIds.length}{' '}
+                      {displayRound.restingPlayerIds.length === 1 ? 'player' : 'players'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    {displayRound.restingPlayerIds.map((id) => {
+                      const p = playerObjMap.get(id);
+                      return (
+                        <span
+                          key={id}
+                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#061224] border border-white/15 text-base font-semibold text-white"
+                        >
+                          <GenderTag gender={p?.gender} size="sm" />
+                          <span>{p?.name ?? 'Player'}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </>
           )}

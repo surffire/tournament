@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import * as XLSX from 'xlsx';
 import { SPORT_PRESETS } from '../data/sports';
 import { StandingRow, Tournament } from '../types/tournament';
 
@@ -206,9 +207,9 @@ export function downloadPdfResults(tournament: Tournament, standings: StandingRo
   doc.setTextColor(255, 255, 255);
   doc.text('#', margin + 10, y + 15);
   doc.text(tournament.pairingMode === 'team' ? 'Team' : 'Player', margin + 36, y + 15);
-  doc.text('MP', margin + 270, y + 15, { align: 'right' });
+  doc.text('Matches Played', margin + 275, y + 15, { align: 'right' });
   doc.text('W-D-L', margin + 335, y + 15, { align: 'right' });
-  doc.text('PF / PA', margin + 405, y + 15, { align: 'right' });
+  doc.text('Points For / Against', margin + 422, y + 15, { align: 'right' });
   doc.text('+/-', margin + 455, y + 15, { align: 'right' });
   doc.text('PTS', margin + contentWidth - 10, y + 15, { align: 'right' });
   y += 24;
@@ -228,9 +229,9 @@ export function downloadPdfResults(tournament: Tournament, standings: StandingRo
     doc.text(String(row.rank), margin + 10, y + 15);
     const label = row.status === 'withdrawn' ? `${row.playerName} (Withdrawn)` : row.playerName;
     doc.text(label, margin + 36, y + 15);
-    doc.text(String(row.matchesPlayed), margin + 270, y + 15, { align: 'right' });
+    doc.text(String(row.matchesPlayed), margin + 275, y + 15, { align: 'right' });
     doc.text(`${row.wins}-${row.draws}-${row.losses}`, margin + 335, y + 15, { align: 'right' });
-    doc.text(`${row.pointsFor}/${row.pointsAgainst}`, margin + 405, y + 15, { align: 'right' });
+    doc.text(`${row.pointsFor}/${row.pointsAgainst}`, margin + 422, y + 15, { align: 'right' });
     doc.text(row.pointDiff >= 0 ? `+${row.pointDiff}` : String(row.pointDiff), margin + 455, y + 15, {
       align: 'right',
     });
@@ -289,69 +290,102 @@ export function downloadPdfResults(tournament: Tournament, standings: StandingRo
 }
 
 /**
- * Downloads tournament standings and match log as a single CSV file.
+ * Downloads tournament standings and round-by-round match log as an Excel (.xlsx) workbook.
  */
-export function downloadCsvExport(tournament: Tournament, standings: StandingRow[]): void {
+export function downloadXlsxExport(tournament: Tournament, standings: StandingRow[]): void {
   const playerMap = new Map(tournament.players.map((p) => [p.id, p.name]));
   const teamMap = new Map((tournament.teams ?? []).map((t) => [t.id, t.name]));
 
-  const esc = (val: string | number | null | undefined) => {
-    const str = val === null || val === undefined ? '' : String(val);
-    return `"${str.replace(/"/g, '""')}"`;
-  };
+  const modeLabel =
+    tournament.pairingMode === 'team'
+      ? 'Team'
+      : tournament.pairingMode === 'mixed'
+        ? 'Mixed'
+        : 'Individual';
+  const formatLabel = tournament.format === 'americano' ? 'Americano' : 'Mexicano';
 
-  const lines: string[] = [];
-  lines.push(`Tournament,${esc(tournament.name)}`);
-  lines.push(`Sport,${esc(SPORT_PRESETS[tournament.sport].label)}`);
-  lines.push(`Format,${esc(`${tournament.pairingMode} ${tournament.format}`)}`);
-  lines.push('');
-  lines.push('Rank,Name,Status,MP,W,D,L,PF,PA,Diff,Avg,SitOuts,Points');
-  for (const r of standings) {
-    lines.push(
-      [
-        r.rank,
-        esc(r.playerName),
-        r.status ?? 'active',
-        r.matchesPlayed,
-        r.wins,
-        r.draws,
-        r.losses,
-        r.pointsFor,
-        r.pointsAgainst,
-        r.pointDiff,
-        r.avgPoints.toFixed(2),
-        r.sitOuts,
-        r.pointsFor,
-      ].join(',')
-    );
-  }
+  const resultsRows: (string | number)[][] = [
+    ['Tournament', tournament.name],
+    ['Sport', SPORT_PRESETS[tournament.sport].label],
+    ['Format', `${modeLabel} ${formatLabel}`],
+    ['Courts', tournament.courts],
+    ['Points / Match', tournament.pointsPerMatch],
+    [],
+    [
+      'Rank',
+      tournament.pairingMode === 'team' ? 'Team' : 'Player',
+      'Status',
+      'Matches Played',
+      'W',
+      'D',
+      'L',
+      'Points For',
+      'Points Against',
+      '+/-',
+      'Avg',
+      'Sit-Outs',
+      'Points',
+    ],
+    ...standings.map((r) => [
+      r.rank,
+      r.playerName,
+      r.status ?? 'active',
+      r.matchesPlayed,
+      r.wins,
+      r.draws,
+      r.losses,
+      r.pointsFor,
+      r.pointsAgainst,
+      r.pointDiff,
+      Number(r.avgPoints.toFixed(2)),
+      r.sitOuts,
+      r.pointsFor,
+    ]),
+  ];
 
-  lines.push('');
-  lines.push('Round,Court,Team A,Team B,Score A,Score B');
+  const matchRows: (string | number)[][] = [
+    ['Round', 'Court', 'Team A', 'Team B', 'Score A', 'Score B', 'Resting'],
+  ];
+
   for (const round of tournament.rounds) {
+    const restingNames = round.restingPlayerIds
+      .map((id) => playerMap.get(id) ?? 'Player')
+      .join(', ');
     for (const m of round.matches) {
       const tA = getTeamDisplay(m.teamA, m.teamAId, playerMap, teamMap);
       const tB = getTeamDisplay(m.teamB, m.teamBId, playerMap, teamMap);
-      lines.push(
-        [
-          round.roundNumber,
-          m.courtNumber,
-          esc(tA),
-          esc(tB),
-          m.scoreA ?? '',
-          m.scoreB ?? '',
-        ].join(',')
-      );
+      matchRows.push([
+        round.roundNumber,
+        m.courtNumber,
+        tA,
+        tB,
+        m.scoreA ?? '',
+        m.scoreB ?? '',
+        restingNames || 'None',
+      ]);
     }
   }
 
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `CourtGrid-${safeSlug(tournament.name)}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const fitCols = (rows: (string | number)[][]) => {
+    const colCount = Math.max(...rows.map((r) => r.length), 0);
+    return Array.from({ length: colCount }, (_, colIdx) => {
+      const maxLen = rows.reduce(
+        (max, r) => Math.max(max, String(r[colIdx] ?? '').length),
+        8
+      );
+      return { wch: Math.min(40, maxLen + 3) };
+    });
+  };
+
+  const resultsSheet = XLSX.utils.aoa_to_sheet(resultsRows);
+  resultsSheet['!cols'] = fitCols(resultsRows);
+
+  const matchesSheet = XLSX.utils.aoa_to_sheet(matchRows);
+  matchesSheet['!cols'] = fitCols(matchRows);
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, resultsSheet, 'Results');
+  XLSX.utils.book_append_sheet(wb, matchesSheet, 'Match Log');
+
+  XLSX.writeFile(wb, `CourtGrid-${safeSlug(tournament.name)}.xlsx`);
 }

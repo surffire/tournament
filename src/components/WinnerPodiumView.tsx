@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  Medal,
   Printer,
   RotateCcw,
   Trophy,
@@ -14,7 +15,7 @@ import {
   formatTournamentSummaryText,
 } from '../engine/standings';
 import { StandingRow, Tournament } from '../types/tournament';
-import { downloadCsvExport, downloadPdfResults } from '../utils/exports';
+import { downloadPdfResults, downloadXlsxExport } from '../utils/exports';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
 import { SportIcon } from './SportIcon';
@@ -118,11 +119,11 @@ export const WinnerPodiumView: React.FC<WinnerPodiumViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => downloadCsvExport(tournament, standings)}
+            onClick={() => downloadXlsxExport(tournament, standings)}
             className="min-h-[42px] px-4 py-2 rounded-lg border border-[#DCE2EC] bg-white hover:bg-[#E9EEF5]/60 text-sm font-semibold text-[#0F172A] inline-flex items-center gap-2 cursor-pointer"
           >
             <Download className="w-4 h-4 text-[#164194]" />
-            CSV
+            XLSX
           </button>
           <button
             type="button"
@@ -152,12 +153,16 @@ export const WinnerPodiumView: React.FC<WinnerPodiumViewProps> = ({
       {/* Podium Trio */}
       {first && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5 items-end">
+          {/* 2nd Place — Silver */}
           {second && (
-            <div className="order-2 md:order-1 bg-white border border-[#DCE2EC] rounded-xl p-6 text-center">
-              <div className="font-mono text-xs font-bold text-[#475569] mb-2">
-                2ND PLACE
+            <div className="order-2 md:order-1 bg-gradient-to-b from-[#F8FAFC] to-[#E2E8F0] border-2 border-[#94A3B8] rounded-xl px-6 py-7 text-center shadow-2xs">
+              <div className="w-10 h-10 rounded-full bg-[#CBD5E1] border-2 border-[#64748B] mx-auto mb-3 flex items-center justify-center">
+                <Medal className="w-5 h-5 text-[#1E293B]" />
               </div>
-              <h2 className="font-display text-2xl font-bold text-[#0F172A] inline-flex items-center justify-center gap-2">
+              <div className="font-mono text-xs font-bold text-[#334155] tracking-wide mb-1.5">
+                2ND PLACE · SILVER
+              </div>
+              <h2 className="font-display text-2xl font-bold text-[#0B1F3A] inline-flex items-center justify-center gap-2">
                 <GenderTag gender={second.gender} size="md" />
                 <span>{second.playerName}</span>
               </h2>
@@ -172,43 +177,47 @@ export const WinnerPodiumView: React.FC<WinnerPodiumViewProps> = ({
             </div>
           )}
 
-          {/* 1st Place Champion */}
-          <div className="order-1 md:order-2 bg-[#0B1F3A] text-white rounded-xl p-8 text-center">
-            <div className="w-12 h-12 rounded-full bg-[#164194] mx-auto mb-3 flex items-center justify-center">
-              <Trophy className="w-6 h-6 text-[#F5B700]" />
+          {/* 1st Place Champion — Gold */}
+          <div className="order-1 md:order-2 bg-gradient-to-b from-[#FFF9E2] to-[#FDE896] border-2 border-[#D49B00] rounded-xl px-8 py-9 text-center shadow-sm">
+            <div className="w-12 h-12 rounded-full bg-[#F5B700] border-2 border-[#B47B00] mx-auto mb-3 flex items-center justify-center">
+              <Trophy className="w-6 h-6 text-[#0B1F3A]" />
             </div>
-            <div className="font-mono text-xs font-bold text-[#F5B700] tracking-wide mb-1.5">
-              TOURNAMENT CHAMPION
+            <div className="font-mono text-xs font-bold text-[#7A4F01] tracking-wide mb-1.5">
+              1ST PLACE · GOLD
             </div>
-            <h2 className="font-display text-3xl font-extrabold text-white inline-flex items-center justify-center gap-2">
+            <h2 className="font-display text-3xl font-extrabold text-[#0B1F3A] inline-flex items-center justify-center gap-2">
               <GenderTag gender={first.gender} size="md" />
               <span>{first.playerName}</span>
             </h2>
-            <div className="mt-4 font-mono text-4xl font-bold text-white tabular-nums">
+            <div className="mt-4 font-mono text-4xl font-bold text-[#0B1F3A] tabular-nums">
               {first.pointsFor}{' '}
-              <span className="text-base font-medium text-white/75">pts</span>
+              <span className="text-base font-medium text-[#5C3D02]">pts</span>
             </div>
-            <div className="mt-2 text-xs text-white/80 font-mono tabular-nums">
+            <div className="mt-2 text-xs text-[#5C3D02] font-mono tabular-nums font-semibold">
               {first.wins}W-{first.draws}D-{first.losses}L ·{' '}
               {first.pointDiff >= 0 ? `+${first.pointDiff}` : first.pointDiff} diff ·{' '}
               {first.avgPoints.toFixed(1)} avg
             </div>
           </div>
 
+          {/* 3rd Place — Bronze */}
           {third && (
-            <div className="order-3 bg-white border border-[#DCE2EC] rounded-xl p-6 text-center">
-              <div className="font-mono text-xs font-bold text-[#475569] mb-2">
-                3RD PLACE
+            <div className="order-3 bg-gradient-to-b from-[#FDF3EA] to-[#F2D1B3] border-2 border-[#B46936] rounded-xl px-6 py-6 text-center shadow-2xs">
+              <div className="w-10 h-10 rounded-full bg-[#CD7F32] border-2 border-[#8C4A1D] mx-auto mb-3 flex items-center justify-center">
+                <Medal className="w-5 h-5 text-white" />
               </div>
-              <h2 className="font-display text-2xl font-bold text-[#0F172A] inline-flex items-center justify-center gap-2">
+              <div className="font-mono text-xs font-bold text-[#7C3A13] tracking-wide mb-1.5">
+                3RD PLACE · BRONZE
+              </div>
+              <h2 className="font-display text-2xl font-bold text-[#0B1F3A] inline-flex items-center justify-center gap-2">
                 <GenderTag gender={third.gender} size="md" />
                 <span>{third.playerName}</span>
               </h2>
               <div className="mt-3 font-mono text-3xl font-bold text-[#0B1F3A] tabular-nums">
                 {third.pointsFor}{' '}
-                <span className="text-sm font-medium text-[#475569]">pts</span>
+                <span className="text-sm font-medium text-[#5C2D12]">pts</span>
               </div>
-              <div className="mt-2 text-xs text-[#475569] font-mono tabular-nums">
+              <div className="mt-2 text-xs text-[#5C2D12] font-mono tabular-nums">
                 {third.wins}W-{third.draws}D-{third.losses}L ·{' '}
                 {third.pointDiff >= 0 ? `+${third.pointDiff}` : third.pointDiff} diff
               </div>
@@ -270,34 +279,51 @@ export const WinnerPodiumView: React.FC<WinnerPodiumViewProps> = ({
         </div>
       </section>
 
-      {/* Full Final Classification Table */}
+      {/* Full Results Table */}
       <section className="bg-white border border-[#DCE2EC] rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#E9EEF5]">
           <h3 className="font-display text-lg font-bold text-[#0B1F3A]">
-            Final Classification
+            Results
           </h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-[#0B1F3A] text-xs text-white">
-                <th className="py-3 pl-5 pr-3 text-left font-semibold">Rank</th>
-                <th className="py-3 px-3 text-left font-semibold">
+                <th className="py-3 pl-5 pr-3 text-left font-semibold whitespace-nowrap">Rank</th>
+                <th className="py-3 px-3 text-left font-semibold whitespace-nowrap">
                   {tournament.pairingMode === 'team' ? 'Team' : 'Player'}
                 </th>
-                <th className="py-3 px-3 text-right font-semibold">MP</th>
-                <th className="py-3 px-3 text-right font-semibold">W-D-L</th>
-                <th className="py-3 px-3 text-right font-semibold">PF</th>
-                <th className="py-3 px-3 text-right font-semibold">PA</th>
-                <th className="py-3 px-3 text-right font-semibold">+/-</th>
-                <th className="py-3 pl-3 pr-5 text-right font-semibold">PTS</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Matches Played</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">W-D-L</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Points For</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">Points Against</th>
+                <th className="py-3 px-3 text-right font-semibold whitespace-nowrap">+/-</th>
+                <th className="py-3 pl-3 pr-5 text-right font-semibold whitespace-nowrap">PTS</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E9EEF5]">
-              {standings.map((row) => (
+              {standings.map((row) => {
+                const rankBadgeClass =
+                  row.rank === 1
+                    ? 'bg-[#F5B700] text-[#0B1F3A] border-[#B47B00]'
+                    : row.rank === 2
+                      ? 'bg-[#CBD5E1] text-[#0B1F3A] border-[#64748B]'
+                      : row.rank === 3
+                        ? 'bg-[#CD7F32] text-white border-[#8C4A1D]'
+                        : '';
+                return (
                 <tr key={row.playerId}>
-                  <td className="py-3 pl-5 pr-3 font-mono font-bold text-[#164194] tabular-nums">
-                    {row.rank}
+                  <td className="py-3 pl-5 pr-3 font-mono font-bold tabular-nums">
+                    {row.rank <= 3 ? (
+                      <span
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-md border text-xs font-bold ${rankBadgeClass}`}
+                      >
+                        {row.rank}
+                      </span>
+                    ) : (
+                      <span className="text-[#164194]">{row.rank}</span>
+                    )}
                   </td>
                   <td className="py-3 px-3 font-semibold text-[#0F172A]">
                     <span className="inline-flex items-center gap-1.5">
@@ -332,7 +358,8 @@ export const WinnerPodiumView: React.FC<WinnerPodiumViewProps> = ({
                     {row.pointsFor}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -419,18 +419,6 @@ export const SetupView: React.FC<SetupViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
-      <div className="max-w-3xl mb-8">
-        <p className="text-xs font-bold uppercase tracking-widest text-[#164194] mb-2">
-          Tournament Builder · Americano, Mexicano, Team &amp; Mixed
-        </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-[#0B1F3A] text-balance">
-          Set your courts, points, and players. We generate every round.
-        </h1>
-        <p className="mt-2.5 text-base text-[#475569] leading-relaxed">
-          Automatic schedules for individual, fixed-team, or mixed rotations across padel, pickleball, tennis, and badminton.
-        </p>
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column */}
         <div className="lg:col-span-7 space-y-6">

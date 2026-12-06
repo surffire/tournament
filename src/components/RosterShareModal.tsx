@@ -16,9 +16,9 @@ import {
 import { buildShareUrl } from '../services/api';
 import { GenderGroup, StandingRow, Tournament } from '../types/tournament';
 import {
-  downloadCsvExport,
   downloadPdfResults,
   downloadPdfScoreSheets,
+  downloadXlsxExport,
 } from '../utils/exports';
 import { Alert } from './Alert';
 import { GenderTag } from './GenderTag';
@@ -553,19 +553,19 @@ export const RosterShareModal: React.FC<RosterShareModalProps> = ({
               <div className="border border-[#DCE2EC] bg-[#F4F6F9]/50 rounded-xl p-4 flex items-center justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-bold text-[#0F172A]">
-                    CSV Spreadsheet Export
+                    Excel Spreadsheet Export (.xlsx)
                   </h3>
                   <p className="text-xs text-[#475569] mt-0.5">
-                    Import standings and match scores into Excel or Google Sheets.
+                    Download standings and match scores as a multi-sheet Excel workbook.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => downloadCsvExport(tournament, standings)}
+                  onClick={() => downloadXlsxExport(tournament, standings)}
                   className="min-h-[42px] px-4 py-2 rounded-lg border border-[#DCE2EC] bg-white hover:bg-[#E9EEF5] text-[#0F172A] text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  Export CSV
+                  Export XLSX
                 </button>
               </div>
 
