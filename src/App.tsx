@@ -646,6 +646,12 @@ export default function App() {
         )}
       </main>
 
+      <footer className="bg-[#0B1F3A] border-t border-[#164194]/40 no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs font-medium text-white/85">
+          &copy; {new Date().getFullYear()} @surffire. All rights reserved.
+        </div>
+      </footer>
+
       {activeTournament && (
         <RosterShareModal
           isOpen={modalOpen}
